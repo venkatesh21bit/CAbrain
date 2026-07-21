@@ -53,6 +53,8 @@ datasets/
 *.pt
 *.weights
 *.onnx
+*.zip
+PID_Weights*
 
 # Application Specific
 apps/api/uploads/
