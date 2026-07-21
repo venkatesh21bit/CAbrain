@@ -1,8 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  webpack: (config, { isServer }) => {
-    return config
-  },
+  reactStrictMode: true,
 }
 
 module.exports = nextConfig
