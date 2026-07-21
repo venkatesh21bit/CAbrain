@@ -1,12 +1,18 @@
 import os
-import random
+import io
+import torch
+import torchvision
 from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from PIL import Image
+from torchvision.transforms import functional as F
+from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
+from torchvision.models.detection.rpn import AnchorGenerator
+import uuid
 
 app = FastAPI()
 
-# Allow CORS for local development
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -18,60 +24,142 @@ app.add_middleware(
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-# Define mock categories based on the P&ID classes
-CATEGORIES = [
-    {"id": 1, "name": "Gate Valve", "type": "Valve"},
-    {"id": 2, "name": "Globe Valve", "type": "Valve"},
-    {"id": 3, "name": "Check Valve", "type": "Valve"},
-    {"id": 4, "name": "Control Valve", "type": "Valve"},
-    {"id": 5, "name": "Pump", "type": "Equipment"},
-    {"id": 6, "name": "Vessel", "type": "Equipment"},
-    {"id": 7, "name": "Pressure Transmitter", "type": "Instrument"},
-    {"id": 8, "name": "Temperature Transmitter", "type": "Instrument"},
-    {"id": 9, "name": "Level Transmitter", "type": "Instrument"}
-]
+# COCO mappings based on dataset
+COCO_CLASSES = {
+    0: 'ball-valve', 
+    1: 'Instrument/Indicator/Field mounted discrete indicator', 
+    2: 'Instrument/Indicator/Field mounted discrete recorder', 
+    3: 'Instrument/Indicator/Solenoid actuator', 
+    4: 'Instrument/Indicator/discrete with Aux Loc access', 
+    5: 'Instrument/Indicator/discrete with Pri. Loc access', 
+    6: 'Instrument/Indicator/shared control logic', 
+    7: 'Instrument/Indicator/shared with Pri. Loc access', 
+    8: 'Instrument/Valve/Ball valve', 
+    9: 'Instrument/Valve/Butterfly Valve', 
+    10: 'Instrument/Valve/Check valve', 
+    11: 'Instrument/Valve/Circle valve', 
+    12: 'Instrument/Valve/Control Valve', 
+    13: 'Instrument/Valve/Diaphragm valve', 
+    14: 'Instrument/Valve/Gate valve NC', 
+    15: 'Instrument/Valve/Gate valve NO', 
+    16: 'Instrument/Valve/Globe valve NC', 
+    17: 'Instrument/Valve/Globe valve NO', 
+    18: 'Instrument/Valve/Manual gate valve', 
+    19: 'Instrument/Valve/Needle Valve', 
+    20: 'Instrument/Valve/Plug valve', 
+    21: 'Instrument/Valve/Rotary valve NC', 
+    22: 'Instrument/Valve/Rotary valve NO', 
+    23: 'Instrument/Valve/Sealing gate valve', 
+    24: 'Piping/Fittings/Flanged connection', 
+    25: 'Piping/Fittings/Heating coil tubes', 
+    26: 'Piping/Fittings/Jacketed pipe', 
+    27: 'Piping/Fittings/Mid arrow flow direction', 
+    28: 'Piping/Fittings/Right concentric reducer', 
+    29: 'Piping/Fittings/Spade blind', 
+    30: 'Piping/Fittings/Spade close blind (flanged)', 
+    31: 'Piping/Fittings/Spade open blind(flanged)', 
+    32: 'ball-valve'
+}
+
+def get_tuned_model(num_classes):
+    model = torchvision.models.detection.fasterrcnn_resnet50_fpn(
+        weights=None, 
+        weights_backbone=None,
+        max_size=2048
+    )
+    
+    anchor_sizes = ((4,), (8,), (16,), (32,), (64,))
+    aspect_ratios = ((0.5, 1.0, 2.0),) * len(anchor_sizes)
+    rpn_anchor_generator = AnchorGenerator(
+        sizes=anchor_sizes,
+        aspect_ratios=aspect_ratios
+    )
+    model.rpn.anchor_generator = rpn_anchor_generator
+    
+    in_features = model.roi_heads.box_predictor.cls_score.in_features
+    model.roi_heads.box_predictor = FastRCNNPredictor(in_features, num_classes)
+    return model
+
+# Global Model Init
+device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
+num_classes = 34 # 33 object classes + 1 background
+
+print(f"Loading Faster R-CNN on {device}...")
+model = get_tuned_model(num_classes)
+
+# Find weight path dynamically since folder name has timestamp
+weight_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "PID_Weights-20260721T100513Z-1-001", "PID_Weights")
+weight_path = os.path.join(weight_dir, "faster_rcnn_pid_full_img_epoch_4.pth")
+
+if os.path.exists(weight_path):
+    print(f"Loading weights from {weight_path}")
+    model.load_state_dict(torch.load(weight_path, map_location=device))
+else:
+    print(f"WARNING: Weights not found at {weight_path}! Run will be random/untrained.")
+
+model.to(device)
+model.eval()
+
+def parse_group(category_name):
+    cat_lower = category_name.lower()
+    if 'valve' in cat_lower:
+        return 'Valve'
+    elif 'instrument' in cat_lower or 'indicator' in cat_lower:
+        return 'Instrument'
+    elif 'piping' in cat_lower or 'fitting' in cat_lower:
+        return 'Equipment' # Using Equipment for piping in UI
+    else:
+        return 'Equipment'
 
 @app.post("/api/detect")
 async def detect_components(file: UploadFile = File(...)):
-    """
-    Mock endpoint that simulates the Faster R-CNN object detection.
-    It returns a list of random bounding boxes to test the UI.
-    """
+    # Read image
+    content = await file.read()
+    image = Image.open(io.BytesIO(content)).convert("RGB")
+    
+    # Save file locally for reference if needed
     file_path = os.path.join(UPLOAD_DIR, file.filename)
+    image.save(file_path)
     
-    # Save the file to serve it back if needed (or UI can just use local blob)
-    with open(file_path, "wb") as buffer:
-        content = await file.read()
-        buffer.write(content)
-        
-    # Generate 15-25 random mock detections
+    # Convert to tensor
+    img_tensor = F.to_tensor(image).unsqueeze(0).to(device)
+    
+    # Run Inference
+    with torch.no_grad():
+        predictions = model(img_tensor)[0]
+    
+    boxes = predictions['boxes'].cpu().numpy()
+    labels = predictions['labels'].cpu().numpy()
+    scores = predictions['scores'].cpu().numpy()
+    
     detections = []
-    num_detections = random.randint(15, 25)
     
-    for i in range(num_detections):
-        # Generate random bounding box coordinates (assuming standard image size around 1000-2000px)
-        x1 = random.randint(50, 1500)
-        y1 = random.randint(50, 1000)
-        width = random.randint(30, 80)
-        height = random.randint(30, 80)
+    # Filter confidence > 0.6
+    for idx, (box, label, score) in enumerate(zip(boxes, labels, scores)):
+        if score < 0.6:
+            continue
+            
+        # Label is 1-indexed, so 1 -> COCO_CLASSES[0]
+        cat_id = int(label) - 1
+        raw_name = COCO_CLASSES.get(cat_id, "Unknown")
         
-        category = random.choice(CATEGORIES)
+        # Clean up the name string (strip quotes and prefix paths)
+        clean_name = raw_name.replace('"', '').split('/')[-1]
+        group = parse_group(raw_name)
         
-        # Tag name like "20-2027PL"
-        tag_prefix = random.choice(["20", "43", "57", "XY", "HS", "ZL", "ZS"])
-        tag_suffix = random.choice(["2027PL", "2005WI", "009", "2008", "2009", "2035CC"])
-        tag = f"{tag_prefix}-{tag_suffix}"
+        # Generate a random tag for demonstration (since OCR is not implemented yet)
+        tag_prefix = "TAG"
+        tag = f"{tag_prefix}-{str(uuid.uuid4())[:4].upper()}"
         
-        detection = {
-            "id": f"det_{i}",
+        detections.append({
+            "id": f"det_{idx}",
             "tag": tag,
-            "category": category["name"],
-            "group": category["type"],
-            "confidence": round(random.uniform(0.85, 0.99), 2),
-            "bbox": [x1, y1, x1 + width, y1 + height] # [x_min, y_min, x_max, y_max]
-        }
-        detections.append(detection)
-        
+            "category": clean_name,
+            "group": group,
+            "confidence": round(float(score), 2),
+            "bbox": [float(box[0]), float(box[1]), float(box[2]), float(box[3])]
+        })
+    
     # Sort detections by group and confidence
     detections.sort(key=lambda x: (x["group"], -x["confidence"]))
 
