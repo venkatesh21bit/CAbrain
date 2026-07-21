@@ -1,10 +1,17 @@
+import io
 import os
 import random
+
 from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-app = FastAPI()
+try:
+    from PIL import Image
+except ImportError:  # Pillow is listed in requirements.txt
+    Image = None
+
+app = FastAPI(title="P&ID Detection API")
 
 # Allow CORS for local development
 app.add_middleware(
@@ -18,69 +25,122 @@ app.add_middleware(
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-# Define mock categories based on the P&ID classes
+# P&ID component categories. `group` matches the frontend ComponentGroup type.
 CATEGORIES = [
-    {"id": 1, "name": "Gate Valve", "type": "Valve"},
-    {"id": 2, "name": "Globe Valve", "type": "Valve"},
-    {"id": 3, "name": "Check Valve", "type": "Valve"},
-    {"id": 4, "name": "Control Valve", "type": "Valve"},
-    {"id": 5, "name": "Pump", "type": "Equipment"},
-    {"id": 6, "name": "Vessel", "type": "Equipment"},
-    {"id": 7, "name": "Pressure Transmitter", "type": "Instrument"},
-    {"id": 8, "name": "Temperature Transmitter", "type": "Instrument"},
-    {"id": 9, "name": "Level Transmitter", "type": "Instrument"}
+    {"name": "Gate Valve", "group": "Valve"},
+    {"name": "Globe Valve", "group": "Valve"},
+    {"name": "Check Valve", "group": "Valve"},
+    {"name": "Control Valve", "group": "Valve"},
+    {"name": "Pump", "group": "Equipment"},
+    {"name": "Vessel", "group": "Equipment"},
+    {"name": "Pressure Transmitter", "group": "Instrument"},
+    {"name": "Temperature Transmitter", "group": "Instrument"},
+    {"name": "Level Transmitter", "group": "Instrument"},
+    {"name": "OPC Connector", "group": "Opc"},
 ]
+
+GROUP_ORDER = {"Equipment": 0, "Valve": 1, "Instrument": 2, "Opc": 3}
+
+
+def build_tag() -> str:
+    prefix = random.choice(["20", "43", "57", "63", "XY", "ZS", "ZL", "PT", "TT", "LT"])
+    suffix = random.choice(
+        ["2027PL", "2005WI", "2001DC", "2000DC", "2070PL", "009", "2008", "VA50", "2002"]
+    )
+    return f"{prefix}-{suffix}"
+
+
+def build_properties(category: dict, tag: str) -> dict:
+    group = category["group"]
+    if group == "Valve":
+        return {
+            "valve tag": tag,
+            "valve size": "2\"",
+            "valve type": category["name"],
+            "valve state": random.choice(["NO", "NC", "FC"]),
+            "actuator type": random.choice(["Manual", "Pneumatic"]),
+        }
+    if group == "Equipment":
+        return {"equipment tag": tag, "type": category["name"], "service": "Process"}
+    if group == "Instrument":
+        return {"instrument tag": tag, "function": category["name"], "loop": tag.split("-")[-1]}
+    return {"connector tag": tag, "type": "Off-page Connector"}
+
 
 @app.post("/api/detect")
 async def detect_components(file: UploadFile = File(...)):
     """
-    Mock endpoint that simulates the Faster R-CNN object detection.
-    It returns a list of random bounding boxes to test the UI.
-    """
-    file_path = os.path.join(UPLOAD_DIR, file.filename)
-    
-    # Save the file to serve it back if needed (or UI can just use local blob)
-    with open(file_path, "wb") as buffer:
-        content = await file.read()
-        buffer.write(content)
-        
-    # Generate 15-25 random mock detections
-    detections = []
-    num_detections = random.randint(15, 25)
-    
-    for i in range(num_detections):
-        # Generate random bounding box coordinates (assuming standard image size around 1000-2000px)
-        x1 = random.randint(50, 1500)
-        y1 = random.randint(50, 1000)
-        width = random.randint(30, 80)
-        height = random.randint(30, 80)
-        
-        category = random.choice(CATEGORIES)
-        
-        # Tag name like "20-2027PL"
-        tag_prefix = random.choice(["20", "43", "57", "XY", "HS", "ZL", "ZS"])
-        tag_suffix = random.choice(["2027PL", "2005WI", "009", "2008", "2009", "2035CC"])
-        tag = f"{tag_prefix}-{tag_suffix}"
-        
-        detection = {
-            "id": f"det_{i}",
-            "tag": tag,
-            "category": category["name"],
-            "group": category["type"],
-            "confidence": round(random.uniform(0.85, 0.99), 2),
-            "bbox": [x1, y1, x1 + width, y1 + height] # [x_min, y_min, x_max, y_max]
-        }
-        detections.append(detection)
-        
-    # Sort detections by group and confidence
-    detections.sort(key=lambda x: (x["group"], -x["confidence"]))
+    Object detection endpoint.
 
-    return JSONResponse(content={
-        "status": "success",
-        "filename": file.filename,
-        "detections": detections
-    })
+    Returns bounding boxes as NORMALIZED coordinates (0..1) relative to the
+    image so any client can render them at any zoom level or image size.
+
+    NOTE: This is a mock that mirrors the real Faster R-CNN output contract.
+    Swap `generate_mock_detections` with a call into the trained model
+    (see pipelines/ingestion/cv/detector.py) to enable real inference.
+    """
+    content = await file.read()
+    file_path = os.path.join(UPLOAD_DIR, file.filename)
+    with open(file_path, "wb") as buffer:
+        buffer.write(content)
+
+    width = height = 0
+    if Image is not None:
+        try:
+            with Image.open(io.BytesIO(content)) as img:
+                width, height = img.size
+        except Exception:
+            width = height = 0
+
+    detections = generate_mock_detections()
+    detections.sort(key=lambda d: (GROUP_ORDER[d["group"]], -d["confidence"]))
+
+    return JSONResponse(
+        content={
+            "status": "success",
+            "filename": file.filename,
+            "width": width,
+            "height": height,
+            "detections": detections,
+        }
+    )
+
+
+def generate_mock_detections() -> list:
+    detections = []
+    num = random.randint(90, 160)
+    for i in range(num):
+        category = random.choice(CATEGORIES)
+
+        if category["group"] == "Equipment":
+            bw = random.uniform(0.04, 0.12)
+            bh = random.uniform(0.04, 0.12)
+        else:
+            bw = random.uniform(0.012, 0.032)
+            bh = random.uniform(0.012, 0.032)
+
+        x1 = random.uniform(0.03, 0.94 - bw)
+        y1 = random.uniform(0.05, 0.90 - bh)
+
+        tag = build_tag()
+        confidence = round(random.uniform(0.60, 0.99), 2)
+
+        detections.append(
+            {
+                "id": f"det_{i}",
+                "tag": tag,
+                "category": category["name"],
+                "group": category["group"],
+                "confidence": confidence,
+                "bbox": [round(x1, 4), round(y1, 4), round(x1 + bw, 4), round(y1 + bh, 4)],
+                "properties": build_properties(category, tag),
+                "verified": confidence >= 0.9,
+            }
+        )
+    return detections
+
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000)
