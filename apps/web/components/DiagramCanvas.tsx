@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { Detection } from '@/lib/types'
-import { GROUP_STYLES } from '@/lib/categories'
+import type { Detection } from '../lib/types'
+import { GROUP_STYLES } from '../lib/categories'
 import { DetailPopup } from './DetailPopup'
 
 interface View {

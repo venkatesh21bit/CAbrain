@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { Detection, DetectResponse } from '@/lib/types'
-import { TopBar } from '@/components/TopBar'
-import { Toolbar } from '@/components/Toolbar'
-import { GraphSidebar } from '@/components/GraphSidebar'
-import { DiagramCanvas, type DiagramCanvasHandle } from '@/components/DiagramCanvas'
+import type { Detection, DetectResponse } from '../lib/types'
+import { TopBar } from '../components/TopBar'
+import { Toolbar } from '../components/Toolbar'
+import { GraphSidebar } from '../components/GraphSidebar'
+import { DiagramCanvas, type DiagramCanvasHandle } from '../components/DiagramCanvas'
 
 export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null)

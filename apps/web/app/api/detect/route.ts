@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import type { ComponentGroup, Detection } from '@/lib/types'
+import type { ComponentGroup, Detection } from '../../../lib/types'
 
 export const runtime = 'nodejs'
 

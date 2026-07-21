@@ -1,7 +1,7 @@
 'use client'
 
-import type { Detection } from '@/lib/types'
-import { GROUP_STYLES } from '@/lib/categories'
+import type { Detection } from '../lib/types'
+import { GROUP_STYLES } from '../lib/categories'
 
 interface DetailPopupProps {
   detection: Detection

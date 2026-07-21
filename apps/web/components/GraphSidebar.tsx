@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import type { ComponentGroup, Detection } from '@/lib/types'
-import { GROUP_ORDER, GROUP_STYLES, confidenceColor, confidenceDot } from '@/lib/categories'
+import type { ComponentGroup, Detection } from '../lib/types'
+import { GROUP_ORDER, GROUP_STYLES, confidenceColor, confidenceDot } from '../lib/categories'
 
 interface GraphSidebarProps {
   detections: Detection[]
