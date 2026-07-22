@@ -182,7 +182,7 @@ async def detect_components(file: UploadFile = File(...)):
     width, height = image.size
 
     # Save file locally for reference if needed
-    file_path = os.path.join(UPLOAD_DIR, file.filename)
+    file_path = os.path.join(UPLOAD_DIR, file.filename or "upload.png")
     image.save(file_path)
 
     # Convert to tensor
@@ -236,6 +236,7 @@ async def detect_components(file: UploadFile = File(...)):
         })
 
     # === Text Extraction & Association ===
+    extracted_texts = []
     if text_extractor:
         extracted_texts = text_extractor.extract_text(image)
         
@@ -274,7 +275,7 @@ async def detect_components(file: UploadFile = File(...)):
 
     # === Topology Extraction ===
     component_bboxes = [{"id": det["id"], "bbox": det["raw_bbox"]} for det in detections]
-    text_bboxes_for_topo = extracted_texts if text_extractor else []
+    text_bboxes_for_topo = extracted_texts
     
     try:
         pipelines = extract_connections(image, component_bboxes, text_bboxes_for_topo)
@@ -306,7 +307,8 @@ async def detect_components(file: UploadFile = File(...)):
     # === Graph Service Injection ===
     try:
         gs = GraphService()
-        gs.import_from_dexpi(dexpi_graph, source_document=file.filename)
+        source_name = file.filename if file.filename is not None else "unknown_pid"
+        gs.import_from_dexpi(dexpi_graph, source_document=source_name)
     except Exception as e:
         print(f"Failed to ingest into Knowledge Graph: {e}")
 
