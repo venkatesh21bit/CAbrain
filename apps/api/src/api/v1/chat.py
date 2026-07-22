@@ -1,6 +1,6 @@
 """
 RAG-powered chat endpoint.
-Uses LangChain RetrievalQA with Gemini Flash and FAISS retriever.
+Returns answer + deduplicated source chunks with file_path for document serving.
 """
 from __future__ import annotations
 
@@ -25,13 +25,14 @@ SYSTEM_PROMPT = PromptTemplate(
     input_variables=["context", "question"],
     template="""You are VJbrain, an expert industrial engineering AI assistant.
 You help engineers query plant documentation including P&IDs, isometrics, line lists,
-and compliance records.
+compliance records, OEM manuals, work order history, and equipment failure records.
 
 Use ONLY the information in the context below to answer. If the answer is not in the
 context, say: "I could not find this information in the ingested documents."
 
-Be precise and technical. Reference specific tag numbers, pipe IDs, and document
-sources when available. Format lists clearly.
+Be precise and technical. Reference specific tag numbers, pipe IDs, equipment IDs,
+work order numbers, and document names when available. Format lists clearly.
+Always cite the document name and page number for any fact you state.
 
 Context:
 {context}
@@ -44,7 +45,7 @@ Answer:""",
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=2000)
-    doc_ids: list[str] = Field(default_factory=list)  # filter to specific docs
+    doc_ids: list[str] = Field(default_factory=list)
 
 
 class SourceChunk(BaseModel):
@@ -52,7 +53,8 @@ class SourceChunk(BaseModel):
     source: str
     page: int
     doc_type: str
-    score: float = 0.0
+    doc_id: str
+    file_path: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -69,7 +71,7 @@ async def query(request: ChatRequest):
     if not cfg.GOOGLE_API_KEY:
         raise HTTPException(
             status_code=503,
-            detail="GOOGLE_API_KEY not configured. Add it to your environment variables.",
+            detail="GOOGLE_API_KEY not configured.",
         )
 
     store = get_vectorstore()
@@ -79,16 +81,11 @@ async def query(request: ChatRequest):
             detail="No documents ingested yet. Upload documents first.",
         )
 
-    # ── Retrieve relevant chunks ─────────────────────────────────────────────
     retriever = store.as_retriever(
         search_type="similarity_score_threshold",
-        search_kwargs={
-            "k": cfg.TOP_K_DOCS,
-            "score_threshold": cfg.SCORE_THRESHOLD,
-        },
+        search_kwargs={"k": cfg.TOP_K_DOCS, "score_threshold": cfg.SCORE_THRESHOLD},
     )
 
-    # Apply doc_id filter if requested
     if request.doc_ids:
         retriever = store.as_retriever(
             search_type="similarity",
@@ -98,7 +95,6 @@ async def query(request: ChatRequest):
             },
         )
 
-    # ── Build LLM ────────────────────────────────────────────────────────────
     llm = ChatGoogleGenerativeAI(
         model="gemini-1.5-flash",
         google_api_key=cfg.GOOGLE_API_KEY,
@@ -123,7 +119,6 @@ async def query(request: ChatRequest):
     answer: str = result.get("result", "")
     source_docs = result.get("source_documents", [])
 
-    # ── Format sources ────────────────────────────────────────────────────────
     seen: set[str] = set()
     sources: list[SourceChunk] = []
     chunk_dicts: list[dict] = []
@@ -134,15 +129,14 @@ async def query(request: ChatRequest):
             continue
         seen.add(key)
         meta = doc.metadata
-        sources.append(
-            SourceChunk(
-                content=doc.page_content[:500],
-                source=meta.get("source", "unknown"),
-                page=meta.get("page", 1),
-                doc_type=meta.get("doc_type", "text"),
-                score=float(meta.get("score", 0.0)),
-            )
-        )
+        sources.append(SourceChunk(
+            content=doc.page_content[:600],
+            source=meta.get("source", "unknown"),
+            page=meta.get("page", 1),
+            doc_type=meta.get("doc_type", "text"),
+            doc_id=meta.get("doc_id", ""),
+            file_path=meta.get("file_path"),
+        ))
         chunk_dicts.append({"content": doc.page_content, "source": meta.get("source", "")})
 
     graph = extract_entities(chunk_dicts)

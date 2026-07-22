@@ -7,8 +7,10 @@ import { DocumentLibrary } from '../../components/kb/DocumentLibrary'
 import { ChatPanel } from '../../components/kb/ChatPanel'
 import { ChatInput } from '../../components/kb/ChatInput'
 import { BackendStatus } from '../../components/kb/BackendStatus'
+import { RCAPanel } from '../../components/kb/RCAPanel'
 
 type BackendState = 'checking' | 'ok' | 'unreachable'
+type RightTab = 'chat' | 'rca'
 
 export default function KnowledgePage() {
   const [documents, setDocuments] = useState<KBDocument[]>([])
@@ -18,6 +20,7 @@ export default function KnowledgePage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [backendStatus, setBackendStatus] = useState<BackendState>('checking')
   const [uploadErrors, setUploadErrors] = useState<string[]>([])
+  const [rightTab, setRightTab] = useState<RightTab>('chat')
   const pollRef = useRef<NodeJS.Timeout | null>(null)
 
   // ── Backend health check ────────────────────────────────────────────────────
@@ -240,41 +243,73 @@ export default function KnowledgePage() {
           </div>
         </aside>
 
-        {/* Right: Chat */}
+        {/* Right: Chat / RCA */}
         <main className="flex flex-1 flex-col overflow-hidden">
-          {/* Chat header */}
-          <div className="flex items-center justify-between border-b border-border bg-panel px-4 py-2.5">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                AI Query
-              </h2>
-              {messages.length > 0 && (
-                <span className="font-mono text-xs text-muted">{messages.length} messages</span>
-              )}
-            </div>
-            {messages.length > 0 && (
+          {/* Tab bar */}
+          <div className="flex items-center border-b border-border bg-panel">
+            {(['chat', 'rca'] as RightTab[]).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setRightTab(tab)}
+                className={`relative flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold transition-colors ${
+                  rightTab === tab
+                    ? 'text-foreground after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-primary'
+                    : 'text-muted hover:text-foreground'
+                }`}
+              >
+                {tab === 'chat' ? (
+                  <>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    AI Query
+                    {messages.length > 0 && (
+                      <span className="rounded-full bg-primary/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-primary">
+                        {messages.length}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 4.93a10 10 0 0 0 0 14.14"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 7.76a6 6 0 0 0 0 8.49"/></svg>
+                    RCA &amp; Maintenance
+                  </>
+                )}
+              </button>
+            ))}
+
+            {/* Chat clear button */}
+            {rightTab === 'chat' && messages.length > 0 && (
               <button
                 onClick={() => setMessages([])}
-                className="text-xs text-muted hover:text-foreground transition-colors"
+                className="ml-auto px-4 text-xs text-muted hover:text-foreground"
               >
-                Clear chat
+                Clear
               </button>
             )}
           </div>
 
-          {/* Chat messages */}
-          <ChatPanel
-            messages={messages}
-            loading={queryLoading}
-            hasDocuments={readyDocs.length > 0}
-          />
+          {/* Chat panel */}
+          {rightTab === 'chat' && (
+            <>
+              <ChatPanel
+                messages={messages}
+                loading={queryLoading}
+                hasDocuments={readyDocs.length > 0}
+                documents={documents}
+              />
+              <ChatInput
+                onSubmit={handleQuery}
+                loading={queryLoading}
+                disabled={readyDocs.length === 0}
+              />
+            </>
+          )}
 
-          {/* Input */}
-          <ChatInput
-            onSubmit={handleQuery}
-            loading={queryLoading}
-            disabled={readyDocs.length === 0}
-          />
+          {/* RCA / Maintenance panel */}
+          {rightTab === 'rca' && (
+            <div className="flex flex-1 overflow-hidden">
+              <RCAPanel documents={documents} />
+            </div>
+          )}
         </main>
       </div>
     </div>

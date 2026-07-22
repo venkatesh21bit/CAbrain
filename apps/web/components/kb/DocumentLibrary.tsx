@@ -1,20 +1,13 @@
 'use client'
 
+import { useState } from 'react'
 import type { KBDocument } from '../../lib/types'
+import { DocumentViewer } from './DocumentViewer'
 
 interface DocumentLibraryProps {
   documents: KBDocument[]
   onDelete: (id: string) => void
   deleting: string | null
-}
-
-const TYPE_ICON: Record<string, string> = {
-  pdf: 'PDF',
-  docx: 'DOC',
-  xlsx: 'XLS',
-  csv: 'CSV',
-  image: 'IMG',
-  text: 'TXT',
 }
 
 function formatBytes(bytes: number): string {
@@ -23,95 +16,116 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
+const TYPE_COLORS: Record<string, string> = {
+  pdf: 'bg-valve/12 text-valve', docx: 'bg-primary/12 text-primary',
+  xlsx: 'bg-equipment/12 text-equipment', csv: 'bg-opc/12 text-opc',
+  image: 'bg-instrument/12 text-instrument', text: 'bg-border text-muted',
+}
+const TYPE_LABELS: Record<string, string> = {
+  pdf: 'PDF', docx: 'DOC', xlsx: 'XLS', csv: 'CSV', image: 'IMG', text: 'TXT',
+}
+
 function StatusBadge({ status }: { status: KBDocument['status'] }) {
-  const map = {
-    ready: 'bg-equipment/15 text-equipment',
-    processing: 'bg-opc/15 text-opc',
-    error: 'bg-valve/15 text-valve',
-  }
+  if (status === 'ready') return (
+    <span className="flex items-center gap-1 rounded-full bg-equipment/12 px-2 py-0.5 text-[10px] font-semibold text-equipment">
+      <span className="h-1.5 w-1.5 rounded-full bg-equipment" />Ready
+    </span>
+  )
+  if (status === 'processing') return (
+    <span className="flex items-center gap-1 rounded-full bg-opc/12 px-2 py-0.5 text-[10px] font-semibold text-opc">
+      <svg className="animate-spin" width="9" height="9" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+      Processing
+    </span>
+  )
   return (
-    <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${map[status]}`}>
-      {status === 'processing' && (
-        <svg className="h-3 w-3 animate-spin" fill="none" viewBox="0 0 24 24">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-        </svg>
-      )}
-      {status}
+    <span className="flex items-center gap-1 rounded-full bg-valve/12 px-2 py-0.5 text-[10px] font-semibold text-valve">
+      <span className="h-1.5 w-1.5 rounded-full bg-valve" />Error
     </span>
   )
 }
 
 export function DocumentLibrary({ documents, onDelete, deleting }: DocumentLibraryProps) {
+  const [viewerDoc, setViewerDoc] = useState<KBDocument | null>(null)
+
   if (documents.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
-        <svg className="mb-3 h-10 w-10 text-border" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.2}
-            d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-        </svg>
-        <p className="text-sm font-medium text-muted">No documents ingested yet</p>
-        <p className="mt-1 text-xs text-muted/70">Upload files above to build the knowledge base</p>
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-muted"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <p className="text-sm font-medium text-foreground">No documents ingested</p>
+        <p className="mt-1 text-xs text-muted">Upload files above to build the knowledge base</p>
       </div>
     )
   }
 
   return (
-    <div className="divide-y divide-border">
-      {documents.map((doc) => (
-        <div key={doc.id} className="flex items-start gap-3 px-4 py-3 hover:bg-canvas/50 transition-colors">
-          {/* Type badge */}
-          <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center
-                          rounded bg-primary/10 font-mono text-[10px] font-bold text-primary">
-            {TYPE_ICON[doc.type] ?? 'DOC'}
-          </div>
-
-          {/* Main info */}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-sm font-medium text-foreground">{doc.name}</span>
-              <StatusBadge status={doc.status} />
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              <span className="text-xs text-muted">{formatBytes(doc.size)}</span>
-              {doc.page_count > 0 && (
-                <span className="text-xs text-muted">{doc.page_count} pages</span>
-              )}
-              {doc.chunks > 0 && (
-                <span className="text-xs text-muted">{doc.chunks} chunks</span>
-              )}
-              <span className="text-xs text-muted">
-                {new Date(doc.ingested_at).toLocaleString()}
-              </span>
-            </div>
-            {doc.error && (
-              <p className="mt-1 text-xs text-valve truncate">{doc.error}</p>
-            )}
-          </div>
-
-          {/* Delete button */}
-          <button
-            onClick={() => onDelete(doc.id)}
-            disabled={deleting === doc.id}
-            aria-label={`Remove ${doc.name}`}
-            className="flex-shrink-0 rounded p-1 text-muted hover:bg-valve/10 hover:text-valve
-                       disabled:opacity-40 transition-colors"
+    <>
+      <div className="space-y-px">
+        {documents.map((doc) => (
+          <div
+            key={doc.id}
+            className="group flex items-center gap-3 rounded-md border border-transparent px-3 py-2.5 transition-colors hover:border-border hover:bg-canvas"
           >
-            {deleting === doc.id ? (
-              <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-            ) : (
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                  d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-              </svg>
-            )}
-          </button>
-        </div>
-      ))}
-    </div>
+            {/* Type badge */}
+            <span className={`flex h-7 w-10 flex-shrink-0 items-center justify-center rounded text-[10px] font-bold ${TYPE_COLORS[doc.type] ?? 'bg-border text-muted'}`}>
+              {TYPE_LABELS[doc.type] ?? 'DOC'}
+            </span>
+
+            {/* Info */}
+            <div className="min-w-0 flex-1">
+              <button
+                onClick={() => doc.status === 'ready' && setViewerDoc(doc)}
+                disabled={doc.status !== 'ready'}
+                className="block w-full text-left"
+                title={doc.status === 'ready' ? `Open ${doc.name}` : undefined}
+              >
+                <p className={`truncate text-sm font-medium text-foreground ${doc.status === 'ready' ? 'group-hover:text-primary' : ''}`}>
+                  {doc.name}
+                </p>
+                <p className="text-xs text-muted">
+                  {formatBytes(doc.size)}
+                  {doc.page_count > 0 && ` · ${doc.page_count}p`}
+                  {doc.chunks > 0 && ` · ${doc.chunks} chunks`}
+                  {' · '}{new Date(doc.ingested_at).toLocaleDateString()}
+                </p>
+                {doc.error && <p className="mt-0.5 truncate text-xs text-valve">{doc.error}</p>}
+              </button>
+            </div>
+
+            <StatusBadge status={doc.status} />
+
+            {/* Actions */}
+            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+              {doc.status === 'ready' && (
+                <button
+                  onClick={() => setViewerDoc(doc)}
+                  className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted transition-colors hover:border-primary/50 hover:text-primary"
+                  title="Open document"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                </button>
+              )}
+              <button
+                onClick={() => onDelete(doc.id)}
+                disabled={deleting === doc.id}
+                className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted transition-colors hover:border-valve/50 hover:text-valve disabled:opacity-40"
+                title="Delete document"
+              >
+                {deleting === doc.id ? (
+                  <svg className="animate-spin" width="12" height="12" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                ) : (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                )}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {viewerDoc && (
+        <DocumentViewer doc={viewerDoc} onClose={() => setViewerDoc(null)} />
+      )}
+    </>
   )
 }
