@@ -16,8 +16,7 @@ export function DetailPopup({ detection, onClose }: DetailPopupProps) {
       <div className="flex items-start justify-between gap-2 border-b border-border px-3 py-2.5">
         <div className="flex items-center gap-2">
           <span
-            className="mt-1 inline-block h-2 w-2 flex-shrink-0 rounded-full"
-            style={{ backgroundColor: `rgb(${style.rgb})` }}
+            className={`mt-1 inline-block h-2 w-2 flex-shrink-0 rounded-full ${style.dot}`}
           />
           <div>
             <div className="flex items-center gap-2">

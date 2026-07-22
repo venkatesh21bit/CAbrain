@@ -1,135 +1,78 @@
 """
-Document Ingestion API — endpoints for uploading documents and extracting entities.
+RAG document upload, list, status, serve, and delete endpoints.
+
+Entity-extraction / knowledge-graph ingest endpoints are in documents_graph.py.
 """
 from __future__ import annotations
 
-import os
-import uuid
-from datetime import datetime
+import asyncio
+import mimetypes
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from fastapi import APIRouter, File, UploadFile, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 
-from ...services.graph_service import GraphService
-from ...services.entity_extractor import EntityExtractor
-from ...services.relationship_extractor import RelationshipExtractor
-from ...services.ingest.pdf_parser import PDFParser
-from ...services.ingest.spreadsheet_parser import SpreadsheetParser
-from ...services.ingest.email_parser import EmailParser
-from ...services.ingest.scanned_form_parser import ScannedFormParser
+from ...core.database import get_doc, list_docs
+from ...services.rag_service import get_document, ingest_document, remove_document
 
-router = APIRouter(prefix="/documents", tags=["Documents"])
+router = APIRouter(prefix="/documents", tags=["documents"])
+_executor = ThreadPoolExecutor(max_workers=4)
 
-# Initialize parsers and services
-PARSERS = [PDFParser(), SpreadsheetParser(), EmailParser(), ScannedFormParser()]
-entity_extractor = EntityExtractor()
-relationship_extractor = RelationshipExtractor()
-
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.dirname(os.path.abspath(__file__))))), "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+MAX_BYTES = 50 * 1024 * 1024  # 50 MB
 
 
-def _get_graph_service() -> GraphService:
-    """Get or create the singleton GraphService."""
-    return GraphService()
-
-
-@router.post("/ingest")
-async def ingest_document(file: UploadFile = File(...)):
-    """
-    Upload and ingest any supported document type.
-    Extracts entities and relationships into the knowledge graph.
-    """
-    file_bytes = await file.read()
-    filename = file.filename or "unknown"
-
-    # Find a suitable parser
-    parser = None
-    for p in PARSERS:
-        if p.can_handle(filename):
-            parser = p
-            break
-
-    if parser is None:
-        raise HTTPException(status_code=400, detail=f"Unsupported file type: {filename}")
-
-    # Save file to uploads
-    save_path = os.path.join(UPLOAD_DIR, filename)
-    with open(save_path, "wb") as f:
-        f.write(file_bytes)
-
-    # Parse the document
-    parse_result = parser.parse(file_bytes, filename)
-
-    # Create a document entity
-    doc_id = f"doc_{filename}"
-    gs = _get_graph_service()
-    gs.add_entity(
-        entity_id=doc_id,
-        entity_type="document",
-        label=filename,
-        source_document=filename,
-        properties={
-            "doc_type": parse_result.metadata.get("doc_type", "unknown"),
-            "ingested_at": datetime.utcnow().isoformat(),
-            "file_path": save_path,
-        },
+@router.post("/upload")
+async def upload_document(file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 50 MB limit.")
+    loop = asyncio.get_event_loop()
+    entry = await loop.run_in_executor(
+        _executor,
+        lambda: ingest_document(file.filename or "upload", data),
     )
-
-    # Extract entities from raw text via regex NER
-    ner_entities = entity_extractor.extract_all(parse_result.raw_text, filename)
-
-    # Combine parser-extracted entities with NER entities
-    all_entities = parse_result.entities + ner_entities
-
-    # Extract relationships
-    all_relationships = relationship_extractor.extract_relationships(
-        all_entities, parse_result.raw_text, filename
-    )
-    # Also include parser-extracted relationships
-    all_relationships.extend(parse_result.relationships)
-
-    # Feed everything into the knowledge graph
-    for ent in all_entities:
-        gs.add_entity(
-            entity_id=ent["id"],
-            entity_type=ent.get("entity_type", "unknown"),
-            label=ent.get("label", ent["id"]),
-            source_document=filename,
-            properties=ent.get("properties", {}),
-        )
-
-    for rel in all_relationships:
-        gs.add_relationship(
-            source_id=rel["source_id"],
-            target_id=rel["target_id"],
-            rel_type=rel["relationship_type"],
-            properties=rel.get("properties", {}),
-        )
-
-    return JSONResponse(content={
-        "status": "success",
-        "filename": filename,
-        "doc_type": parse_result.metadata.get("doc_type", "unknown"),
-        "entities_extracted": len(all_entities),
-        "relationships_extracted": len(all_relationships),
-        "graph_nodes_total": gs.node_count,
-        "graph_edges_total": gs.edge_count,
-    })
+    status_code = 200 if entry["status"] in ("ready", "processing") else 422
+    return JSONResponse(content=entry, status_code=status_code)
 
 
-@router.get("")
+@router.get("/")
 async def list_documents():
-    """List all ingested documents."""
-    gs = _get_graph_service()
-    documents = []
-    for nid, data in gs._graph.nodes(data=True):
-        if data.get("entity_type") == "document":
-            documents.append({
-                "id": nid,
-                "filename": data.get("label", nid),
-                "doc_type": data.get("doc_type", "unknown"),
-                "ingested_at": data.get("ingested_at", ""),
-            })
-    return JSONResponse(content={"documents": documents})
+    return {"documents": list_docs()}
+
+
+@router.get("/{doc_id}/status")
+async def get_document_status(doc_id: str):
+    entry = get_doc(doc_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return entry
+
+
+@router.get("/{doc_id}/serve")
+async def serve_document(doc_id: str):
+    """Serve the original uploaded file for in-browser viewing."""
+    entry = get_doc(doc_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    file_path = entry.get("file_path")
+    if not file_path or not Path(file_path).exists():
+        raise HTTPException(status_code=404, detail="File not found on disk.")
+    mime, _ = mimetypes.guess_type(entry["name"])
+    mime = mime or "application/octet-stream"
+    return FileResponse(
+        path=file_path,
+        media_type=mime,
+        filename=entry["name"],
+        headers={"Content-Disposition": f'inline; filename="{entry["name"]}"'},
+    )
+
+
+@router.delete("/{doc_id}")
+async def delete_document(doc_id: str):
+    entry = get_doc(doc_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    loop = asyncio.get_event_loop()
+    await loop.run_in_executor(_executor, lambda: remove_document(doc_id))
+    return {"status": "deleted", "doc_id": doc_id}

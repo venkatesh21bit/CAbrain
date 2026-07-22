@@ -1,5 +1,7 @@
 """
-Knowledge Graph API — endpoints for querying the unified knowledge graph.
+Knowledge Graph API — endpoints for querying the unified NetworkX knowledge graph.
+
+The FAISS-based RAG entity extraction helper is preserved in graph_rag.py.
 """
 from __future__ import annotations
 
