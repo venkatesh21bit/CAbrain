@@ -86,7 +86,7 @@ export function GraphSidebar({ detections, selectedId, onSelect, isLoading }: Gr
             key={g}
             active={tab === g}
             onClick={() => setTab(g)}
-            label={GROUP_STYLES[g].label}
+            label={g}
             count={counts[g]}
           />
         ))}
@@ -126,8 +126,8 @@ export function GraphSidebar({ detections, selectedId, onSelect, isLoading }: Gr
           GROUP_ORDER.filter((g) => grouped[g]?.length).map((g) => (
             <div key={g} className="mb-2">
               <div className="flex items-center gap-2 px-2 pb-1 pt-3">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-                  {GROUP_STYLES[g].label}
+                <span className={`text-xs font-semibold uppercase tracking-wide ${GROUP_STYLES[g].label}`}>
+                  {g}
                 </span>
                 <span className="text-xs text-muted">{grouped[g].length}</span>
               </div>
