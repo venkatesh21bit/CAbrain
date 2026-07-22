@@ -1,4 +1,8 @@
-"""Document upload, list, status, serve, and delete endpoints."""
+"""
+RAG document upload, list, status, serve, and delete endpoints.
+
+Entity-extraction / knowledge-graph ingest endpoints are in documents_graph.py.
+"""
 from __future__ import annotations
 
 import asyncio

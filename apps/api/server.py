@@ -1,6 +1,8 @@
 """
-Uvicorn entry point.
+Uvicorn entry point for the VJbrain RAG + Knowledge API.
 Run: uvicorn server:app --host 0.0.0.0 --port 8000 --reload
+
+The Faster R-CNN P&ID inference server is preserved in server_inference.py.
 """
 import os
 import sys

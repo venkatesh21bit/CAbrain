@@ -24,3 +24,11 @@ pydantic==2.10.2
 pydantic-settings==2.6.1
 httpx==0.27.2
 aiofiles==24.1.0
+
+# Knowledge graph (from main)
+networkx
+
+# P&ID inference and OCR (from main)
+pymupdf
+watchdog
+pytest
