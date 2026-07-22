@@ -1,6 +1,7 @@
 import io
 import os
 import uuid
+import math
 
 import torch
 import torchvision
@@ -12,7 +13,18 @@ from torchvision.transforms import functional as F
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 from torchvision.models.detection.rpn import AnchorGenerator
 
+from text_extractor import TextExtractor
+from topology import extract_connections
+from src.api.v1 import documents, graph
+from src.services.graph_service import GraphService
+from src.services.watcher import WatcherService
+
 app = FastAPI(title="P&ID Detection API")
+
+
+# Mount API Routers
+app.include_router(documents.router, prefix="/api/v1")
+app.include_router(graph.router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
@@ -24,6 +36,18 @@ app.add_middleware(
 
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+watcher = WatcherService(UPLOAD_DIR)
+
+@app.on_event("startup")
+async def startup_event():
+    print("Starting auto-update watcher...")
+    watcher.start()
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    print("Stopping auto-update watcher...")
+    watcher.stop()
 
 # COCO mappings based on dataset
 COCO_CLASSES = {
@@ -110,6 +134,15 @@ model.to(device)
 model.eval()
 
 
+# Initialize TextExtractor
+text_model_path = os.path.join(weight_dir, "yolov8_text_best.pt")
+try:
+    text_extractor = TextExtractor(yolo_weights_path=text_model_path)
+except Exception as e:
+    print(f"WARNING: Failed to load TextExtractor: {e}")
+    text_extractor = None
+
+
 def parse_group(category_name: str) -> str:
     cat_lower = category_name.lower()
     if 'valve' in cat_lower:
@@ -132,7 +165,7 @@ def build_properties(category_name: str, group: str, tag: str) -> dict:
             "actuator type": "Manual" if "Manual" in category_name else "-",
         }
     if group == "Instrument":
-        return {"instrument tag": tag, "function": category_name, "loop": tag.split("-")[-1]}
+        return {"instrument tag": tag, "function": category_name, "loop": tag.split("-")[-1] if "-" in tag else "-"}
     if group == "Opc":
         return {"connector tag": tag, "type": "Off-page Connector"}
     return {"equipment tag": tag, "type": category_name, "service": "Process"}
@@ -142,11 +175,6 @@ def build_properties(category_name: str, group: str, tag: str) -> dict:
 async def detect_components(file: UploadFile = File(...)):
     """
     Object detection endpoint backed by the trained Faster R-CNN model.
-
-    Bounding boxes are returned as NORMALIZED coordinates (0..1) relative to
-    the image so any client can render them at any zoom level or image size.
-    Each detection also carries `properties` and `verified` fields consumed
-    by the frontend graph/detail views.
     """
     # Read image
     content = await file.read()
@@ -183,31 +211,109 @@ async def detect_components(file: UploadFile = File(...)):
         clean_name = raw_name.replace('"', '').split('/')[-1]
         group = parse_group(raw_name)
 
-        # Generate a tag for demonstration (OCR tagging not implemented yet)
-        tag = f"TAG-{str(uuid.uuid4())[:4].upper()}"
-
         confidence = round(float(score), 2)
-
+        
         # Normalize pixel coordinates to 0..1 so the frontend can render the
         # box correctly at any zoom level or scaled image size.
         x1, y1, x2, y2 = (float(box[0]), float(box[1]), float(box[2]), float(box[3]))
         norm_bbox = [
-            round(x1 / width, 4) if width else 0.0,
-            round(y1 / height, 4) if height else 0.0,
-            round(x2 / width, 4) if width else 0.0,
-            round(y2 / height, 4) if height else 0.0,
+            round(x1 / width, 4) if width > 0 else 0.0,
+            round(y1 / height, 4) if height > 0 else 0.0,
+            round(x2 / width, 4) if width > 0 else 0.0,
+            round(y2 / height, 4) if height > 0 else 0.0,
         ]
 
         detections.append({
             "id": f"det_{idx}",
-            "tag": tag,
+            "tag": "TAG-TBD", # Placeholder, will be replaced
             "category": clean_name,
             "group": group,
             "confidence": confidence,
             "bbox": norm_bbox,
-            "properties": build_properties(clean_name, group, tag),
+            "raw_bbox": [float(box[0]), float(box[1]), float(box[2]), float(box[3])], # Keep absolute for spatial matching
+            "properties": build_properties(clean_name, group, "TAG-TBD"),
             "verified": confidence >= 0.9,
         })
+
+    # === Text Extraction & Association ===
+    if text_extractor:
+        extracted_texts = text_extractor.extract_text(image)
+        
+        def get_center(bbox):
+            return ((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2)
+            
+        for det in detections:
+            det_center = get_center(det["raw_bbox"])
+            best_text = None
+            min_dist = float('inf')
+            
+            # Dynamic threshold based on image size (e.g., 5% of max dimension or 300px min)
+            dist_threshold = max(300, max(width, height) * 0.05)
+            
+            for text_obj in extracted_texts:
+                text_center = get_center(text_obj["bbox"])
+                # Calculate euclidean distance
+                dist = math.hypot(det_center[0] - text_center[0], det_center[1] - text_center[1])
+                
+                # Threshold to prevent associating text that is too far away
+                if dist < min_dist and dist < dist_threshold: 
+                    min_dist = dist
+                    best_text = text_obj["text"]
+                    
+            # Assign the text as the tag, or a fallback if none found
+            final_tag = best_text if best_text else f"TAG-{str(uuid.uuid4())[:4].upper()}"
+            det["tag"] = final_tag
+            
+            # Re-build properties with the final tag
+            det["properties"] = build_properties(det["category"], det["group"], final_tag)
+    else:
+        for det in detections:
+            final_tag = f"TAG-{str(uuid.uuid4())[:4].upper()}"
+            det["tag"] = final_tag
+            det["properties"] = build_properties(det["category"], det["group"], final_tag)
+
+    # === Topology Extraction ===
+    component_bboxes = [{"id": det["id"], "bbox": det["raw_bbox"]} for det in detections]
+    text_bboxes_for_topo = extracted_texts if text_extractor else []
+    
+    try:
+        pipelines = extract_connections(image, component_bboxes, text_bboxes_for_topo)
+    except Exception as e:
+        print(f"Topology extraction failed: {e}")
+        pipelines = []
+
+    # === DEXPI Serialization ===
+    dexpi_graph = []
+    for det in detections:
+        connected_pipes = [pipe["id"] for pipe in pipelines if det["id"] in pipe["connected_components"]]
+        dexpi_graph.append({
+            "component_id": det["tag"],
+            "type": det["category"],
+            "connected_to": connected_pipes,
+            "associated_tags": [det["tag"]]
+        })
+        
+    # Add pipelines to graph as well
+    for pipe in pipelines:
+        connected_tags = [d["tag"] for d in detections if d["id"] in pipe["connected_components"]]
+        dexpi_graph.append({
+            "component_id": pipe["id"],
+            "type": "Pipeline",
+            "connected_to": connected_tags,
+            "associated_tags": []
+        })
+
+    # === Graph Service Injection ===
+    try:
+        gs = GraphService()
+        gs.import_from_dexpi(dexpi_graph, source_document=file.filename)
+    except Exception as e:
+        print(f"Failed to ingest into Knowledge Graph: {e}")
+
+    # Remove raw_bbox before sending to client
+    for det in detections:
+        if "raw_bbox" in det:
+            del det["raw_bbox"]
 
     # Sort detections by group and confidence
     detections.sort(key=lambda d: (GROUP_ORDER.get(d["group"], 99), -d["confidence"]))
@@ -219,6 +325,8 @@ async def detect_components(file: UploadFile = File(...)):
             "width": width,
             "height": height,
             "detections": detections,
+            "pipelines": pipelines,
+            "dexpi_graph": dexpi_graph,
         }
     )
 

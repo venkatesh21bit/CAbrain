@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+networkx
+pydantic
+pymupdf
+paddleocr
+paddlepaddle
+openpyxl
+watchdog
+pytest
+httpx
