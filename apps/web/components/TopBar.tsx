@@ -20,6 +20,17 @@ export function TopBar({ fileName, isLoading, onUploadClick, onClose }: TopBarPr
       </div>
 
       <div className="flex items-center gap-1.5">
+        {/* Knowledge Base nav link */}
+        <a
+          href="/knowledge"
+          className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-canvas"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+          </svg>
+          Knowledge Base
+        </a>
+
         <button
           onClick={onUploadClick}
           disabled={isLoading}
@@ -39,7 +50,7 @@ export function TopBar({ fileName, isLoading, onUploadClick, onClose }: TopBarPr
 
         <button
           onClick={onClose}
-          className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-background"
+          className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-canvas"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <line x1="18" y1="6" x2="6" y2="18" />

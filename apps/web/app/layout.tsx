@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'P&ID Verification Engine',
+  title: 'VJbrain — Plant Intelligence Platform',
   description:
-    'Industrial-grade P&ID diagram verification — detect, review, and verify symbols, valves, instruments, and equipment.',
+    'Industrial-grade P&ID verification, universal document ingestion, and AI-powered knowledge graph querying for plant engineering teams.',
 }
 
 export default function RootLayout({
