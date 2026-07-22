@@ -242,8 +242,8 @@ export const DiagramCanvas = forwardRef<DiagramCanvasHandle, DiagramCanvasProps>
                       top,
                       width: w,
                       height: h,
-                      backgroundColor: `rgba(${style.rgb}, ${isSelected ? 0.22 : 0.12})`,
-                      border: `${(isSelected ? 2.5 : 1.5) / view.scale}px solid rgba(${style.rgb}, ${isSelected ? 1 : 0.85})`,
+                      backgroundColor: `hsl(var(${style.cssVar}) / ${isSelected ? 0.22 : 0.12})`,
+                      border: `${(isSelected ? 2.5 : 1.5) / view.scale}px solid hsl(var(${style.cssVar}) / ${isSelected ? 1 : 0.85})`,
                       outline: isSelected
                         ? `${3 / view.scale}px solid rgba(37, 99, 235, 0.9)`
                         : 'none',
