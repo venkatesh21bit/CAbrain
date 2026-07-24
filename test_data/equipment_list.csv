@@ -1,0 +1,100 @@
+Equipment_ID,Type,Status,Installation_Date,Operating_Pressure
+TAG-000,"""Piping/Fittings/Heating coil tubes""",Active,2024-07-06,49.7 bar
+TAG-001,"""Piping/Fittings/Heating coil tubes""",Active,2024-01-31,58.8 bar
+TAG-002,"""Piping/Fittings/Heating coil tubes""",Active,2025-09-16,85.3 bar
+TAG-003,"""Piping/Fittings/Heating coil tubes""",Active,2023-12-08,58.9 bar
+TAG-004,"""Piping/Fittings/Heating coil tubes""",Active,2024-08-17,87.1 bar
+TAG-005,"""Piping/Fittings/Heating coil tubes""",Active,2024-04-11,17.3 bar
+TAG-006,"""Piping/Fittings/Heating coil tubes""",Active,2024-07-20,91.8 bar
+TAG-007,"""Instrument/Valve/Gate valve NC""",Active,2025-03-28,98.0 bar
+TAG-008,"""Piping/Fittings/Spade blind""",Active,2026-02-19,37.8 bar
+TAG-009,"""Instrument/Indicator/shared control logic""",Active,2024-10-28,29.9 bar
+TAG-010,"""Instrument/Indicator/shared with Pri. Loc access""",Active,2024-01-27,25.5 bar
+TAG-011,"""Instrument/Valve/Globe valve NC""",Active,2024-03-02,20.0 bar
+TAG-012,"""Piping/Fittings/Jacketed pipe""",Active,2023-12-12,22.6 bar
+TAG-013,"""Instrument/Valve/Gate valve NC""",Active,2024-01-26,29.5 bar
+TAG-014,"""Instrument/Valve/Gate valve NC""",Active,2025-11-26,52.6 bar
+TAG-015,"""Piping/Fittings/Heating coil tubes""",Active,2024-07-19,14.9 bar
+TAG-016,"""Instrument/Indicator/shared with Pri. Loc access""",Active,2024-11-23,35.1 bar
+TAG-017,"""Instrument/Valve/Diaphragm valve""",Active,2025-01-31,80.8 bar
+TAG-018,"""Instrument/Valve/Gate valve NC""",Active,2024-07-09,64.3 bar
+TAG-019,"""Instrument/Valve/Butterfly Valve""",Active,2024-07-08,26.4 bar
+TAG-020,"""Instrument/Valve/Globe valve NO""",Active,2026-03-02,78.4 bar
+TAG-021,"""Instrument/Valve/Gate valve NC""",Active,2023-10-28,49.0 bar
+TAG-022,"""Instrument/Valve/Sealing gate valve""",Active,2024-10-18,96.5 bar
+TAG-023,"""Instrument/Valve/Globe valve NO""",Active,2024-02-07,41.3 bar
+TAG-024,"""Instrument/Valve/Butterfly Valve""",Active,2025-12-08,37.3 bar
+TAG-025,"""Instrument/Valve/Globe valve NO""",Active,2024-06-14,34.8 bar
+TAG-026,"""Piping/Fittings/Spade close blind (flanged)""",Active,2024-07-19,17.3 bar
+TAG-027,"""Piping/Fittings/Spade blind""",Active,2024-10-03,65.6 bar
+TAG-028,"""Instrument/Valve/Gate valve NC""",Active,2025-12-22,72.3 bar
+TAG-029,"""Instrument/Indicator/shared control logic""",Active,2025-01-12,61.9 bar
+TAG-030,"""Piping/Fittings/Jacketed pipe""",Active,2025-07-14,73.8 bar
+TAG-031,"""Instrument/Valve/Gate valve NO""",Active,2024-06-11,86.3 bar
+TAG-032,"""Piping/Fittings/Spade open blind(flanged)""",Active,2025-11-19,69.5 bar
+TAG-033,"""Instrument/Valve/Check valve""",Active,2025-08-24,96.8 bar
+TAG-034,"""Piping/Fittings/Jacketed pipe""",Active,2024-06-20,85.9 bar
+TAG-035,"""Instrument/Valve/Sealing gate valve""",Active,2024-03-21,79.4 bar
+TAG-036,"""Piping/Fittings/Jacketed pipe""",Active,2024-07-15,41.6 bar
+TAG-037,ball-valve,Active,2024-03-24,13.9 bar
+TAG-038,"""Instrument/Valve/Butterfly Valve""",Active,2025-06-23,57.7 bar
+TAG-039,"""Instrument/Valve/Gate valve NC""",Active,2026-02-23,49.4 bar
+TAG-040,"""Instrument/Indicator/Field mounted discrete recorder""",Active,2024-01-22,87.4 bar
+TAG-041,"""Piping/Fittings/Jacketed pipe""",Active,2024-06-05,36.5 bar
+TAG-042,"""Instrument/Indicator/shared with Pri. Loc access""",Active,2024-12-31,33.4 bar
+TAG-043,"""Instrument/Valve/Gate valve NO""",Active,2025-11-03,22.5 bar
+TAG-044,"""Instrument/Indicator/Field mounted discrete indicator""",Active,2024-12-17,67.9 bar
+TAG-045,"""Instrument/Valve/Circle valve""",Active,2024-02-11,32.9 bar
+TAG-046,"""Piping/Fittings/Heating coil tubes""",Active,2023-12-16,33.2 bar
+TAG-047,"""Piping/Fittings/Spade blind""",Active,2024-11-21,10.6 bar
+TAG-048,"""Instrument/Valve/Control Valve""",Active,2024-02-10,71.5 bar
+TAG-049,"""Piping/Fittings/Spade open blind(flanged)""",Active,2025-10-08,23.9 bar
+TAG-050,"""Instrument/Valve/Rotary valve NC""",Active,2025-02-12,25.7 bar
+TAG-051,"""Instrument/Valve/Globe valve NO""",Active,2024-04-28,43.0 bar
+TAG-052,"""Instrument/Valve/Rotary valve NO""",Active,2024-05-17,80.9 bar
+TAG-053,"""Instrument/Valve/Rotary valve NO""",Active,2026-04-09,18.1 bar
+TAG-054,"""Instrument/Valve/Diaphragm valve""",Active,2025-02-19,48.5 bar
+TAG-055,"""Instrument/Valve/Butterfly Valve""",Active,2024-03-04,46.6 bar
+TAG-056,"""Instrument/Indicator/discrete with Pri. Loc access""",Active,2026-04-12,79.0 bar
+TAG-057,"""Instrument/Valve/Manual gate valve""",Active,2024-10-08,28.1 bar
+TAG-058,"""Piping/Fittings/Jacketed pipe""",Active,2025-04-14,20.2 bar
+TAG-059,"""Instrument/Valve/Butterfly Valve""",Active,2025-11-06,68.9 bar
+TAG-060,"""Piping/Fittings/Spade open blind(flanged)""",Active,2024-02-25,47.9 bar
+TAG-061,"""Instrument/Valve/Gate valve NC""",Active,2026-03-11,31.2 bar
+TAG-062,"""Instrument/Indicator/discrete with Pri. Loc access""",Active,2024-10-01,26.0 bar
+TAG-063,"""Instrument/Valve/Check valve""",Active,2026-03-28,30.4 bar
+TAG-064,"""Instrument/Valve/Needle Valve""",Active,2025-06-10,41.7 bar
+TAG-065,"""Piping/Fittings/Heating coil tubes""",Active,2023-11-22,61.2 bar
+TAG-066,"""Piping/Fittings/Right concentric reducer""",Active,2024-07-08,75.4 bar
+TAG-067,"""Piping/Fittings/Jacketed pipe""",Active,2024-12-19,91.7 bar
+TAG-068,"""Instrument/Valve/Gate valve NO""",Active,2023-11-13,79.3 bar
+TAG-069,"""Piping/Fittings/Spade open blind(flanged)""",Active,2025-10-21,25.9 bar
+TAG-070,"""Instrument/Indicator/discrete with Pri. Loc access""",Active,2025-08-27,93.6 bar
+TAG-071,"""Instrument/Indicator/Field mounted discrete recorder""",Active,2025-08-02,92.2 bar
+TAG-072,"""Instrument/Valve/Gate valve NO""",Active,2023-12-25,45.7 bar
+TAG-073,"""Piping/Fittings/Spade open blind(flanged)""",Active,2025-07-10,87.3 bar
+TAG-074,"""Instrument/Valve/Needle Valve""",Active,2025-02-24,21.4 bar
+TAG-075,"""Piping/Fittings/Jacketed pipe""",Active,2025-03-02,47.0 bar
+TAG-076,"""Instrument/Valve/Gate valve NO""",Active,2025-08-10,45.7 bar
+TAG-077,"""Piping/Fittings/Spade close blind (flanged)""",Active,2026-02-16,27.1 bar
+TAG-078,"""Piping/Fittings/Mid arrow flow direction""",Active,2024-03-01,90.9 bar
+TAG-079,"""Instrument/Valve/Manual gate valve""",Active,2024-06-13,72.2 bar
+TAG-080,"""Instrument/Valve/Circle valve""",Active,2024-08-24,56.0 bar
+TAG-081,"""Instrument/Valve/Butterfly Valve""",Active,2025-05-20,31.0 bar
+TAG-082,"""Instrument/Valve/Globe valve NC""",Active,2024-08-07,55.6 bar
+TAG-083,"""Instrument/Indicator/discrete with Pri. Loc access""",Active,2025-03-07,63.2 bar
+TAG-084,"""Piping/Fittings/Flanged connection""",Active,2026-03-31,22.1 bar
+TAG-085,"""Piping/Fittings/Right concentric reducer""",Active,2023-12-20,47.6 bar
+TAG-086,"""Instrument/Valve/Manual gate valve""",Active,2025-08-19,14.8 bar
+TAG-087,"""Instrument/Valve/Diaphragm valve""",Active,2025-02-08,86.5 bar
+TAG-088,"""Instrument/Indicator/shared control logic""",Active,2024-01-26,22.8 bar
+TAG-089,"""Instrument/Indicator/discrete with Aux Loc access""",Active,2025-01-25,79.8 bar
+TAG-090,"""Instrument/Indicator/discrete with Aux Loc access""",Active,2026-02-25,48.9 bar
+TAG-091,"""Instrument/Valve/Sealing gate valve""",Active,2024-03-26,50.5 bar
+TAG-092,"""Instrument/Valve/Rotary valve NO""",Active,2025-07-11,77.1 bar
+TAG-093,"""Instrument/Valve/Globe valve NC""",Active,2025-04-18,83.4 bar
+TAG-094,"""Piping/Fittings/Mid arrow flow direction""",Active,2023-11-10,92.6 bar
+TAG-095,"""Instrument/Valve/Sealing gate valve""",Active,2024-10-30,27.9 bar
+TAG-096,"""Instrument/Valve/Gate valve NO""",Active,2025-08-11,56.9 bar
+TAG-097,"""Piping/Fittings/Heating coil tubes""",Active,2025-08-28,55.7 bar
+TAG-098,"""Instrument/Valve/Plug valve""",Active,2026-01-05,51.3 bar

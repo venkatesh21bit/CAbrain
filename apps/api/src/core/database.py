@@ -36,9 +36,15 @@ def init_db() -> None:
                 status      TEXT NOT NULL DEFAULT 'processing',
                 ingested_at TEXT NOT NULL,
                 file_path   TEXT,
-                error       TEXT
+                error       TEXT,
+                detections  TEXT
             )
         """)
+        # For existing databases, try to add the column if it doesn't exist
+        try:
+            con.execute("ALTER TABLE documents ADD COLUMN detections TEXT")
+        except sqlite3.OperationalError:
+            pass # Column already exists
         con.commit()
 
 
@@ -46,15 +52,16 @@ def upsert_doc(doc: dict) -> None:
     with _lock, _conn() as con:
         con.execute("""
             INSERT INTO documents (id, name, type, size, page_count, chunks,
-                                   status, ingested_at, file_path, error)
+                                   status, ingested_at, file_path, error, detections)
             VALUES (:id, :name, :type, :size, :page_count, :chunks,
-                    :status, :ingested_at, :file_path, :error)
+                    :status, :ingested_at, :file_path, :error, :detections)
             ON CONFLICT(id) DO UPDATE SET
                 page_count  = excluded.page_count,
                 chunks      = excluded.chunks,
                 status      = excluded.status,
                 file_path   = excluded.file_path,
-                error       = excluded.error
+                error       = excluded.error,
+                detections  = excluded.detections
         """, {
             "id":          doc["id"],
             "name":        doc["name"],
@@ -66,6 +73,7 @@ def upsert_doc(doc: dict) -> None:
             "ingested_at": doc["ingested_at"],
             "file_path":   doc.get("file_path"),
             "error":       doc.get("error"),
+            "detections":  doc.get("detections"),
         })
         con.commit()
 

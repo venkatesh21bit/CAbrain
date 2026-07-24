@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
 import type { ChatMessage, KBDocument, SourceChunk } from '../../lib/types'
 import { DocumentViewer } from './DocumentViewer'
 
@@ -9,6 +10,8 @@ interface ChatPanelProps {
   loading: boolean
   hasDocuments: boolean
   documents: KBDocument[]
+  suggestions?: string[]
+  onSuggestionClick?: (query: string) => void
 }
 
 function SourceCard({
@@ -62,7 +65,9 @@ function AssistantMessage({
             <span className="ml-auto font-mono text-[10px] text-muted">{msg.model}</span>
           )}
         </div>
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{msg.content}</p>
+        <div className="prose prose-sm prose-p:leading-relaxed prose-pre:p-0 dark:prose-invert max-w-none text-foreground prose-code:text-primary prose-code:bg-primary/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:font-mono prose-code:font-semibold prose-code:before:hidden prose-code:after:hidden">
+          <ReactMarkdown>{msg.content}</ReactMarkdown>
+        </div>
       </div>
 
       {/* Source citations */}
@@ -113,7 +118,7 @@ function TypingIndicator() {
   )
 }
 
-export function ChatPanel({ messages, loading, hasDocuments, documents }: ChatPanelProps) {
+export function ChatPanel({ messages, loading, hasDocuments, documents, suggestions = [], onSuggestionClick }: ChatPanelProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const [viewerDoc, setViewerDoc] = useState<KBDocument | null>(null)
   const [viewerPage, setViewerPage] = useState(1)
@@ -128,6 +133,11 @@ export function ChatPanel({ messages, loading, hasDocuments, documents }: ChatPa
   }
 
   if (messages.length === 0 && !loading) {
+    const displaySuggestions = suggestions.length > 0 ? suggestions : [
+      'List all gate valves in line 20-PL-2001',
+      'What is the design pressure for vessel 20-VA50?',
+      'Show compliance status for instrument ZS-2002',
+    ]
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-full border border-border bg-panel">
@@ -146,14 +156,11 @@ export function ChatPanel({ messages, loading, hasDocuments, documents }: ChatPa
         </div>
         {hasDocuments && (
           <div className="flex w-full max-w-sm flex-col gap-2">
-            {[
-              'List all gate valves in line 20-PL-2001',
-              'What is the design pressure for vessel 20-VA50?',
-              'Show compliance status for instrument ZS-2002',
-            ].map((hint) => (
+            {displaySuggestions.map((hint) => (
               <div
                 key={hint}
-                className="cursor-default rounded border border-border bg-panel px-3 py-2 text-left text-sm text-muted transition-colors hover:border-primary/40 hover:text-foreground"
+                onClick={() => onSuggestionClick && onSuggestionClick(hint)}
+                className="cursor-pointer rounded border border-border bg-panel px-3 py-2 text-left text-sm text-muted transition-colors hover:border-primary/40 hover:text-foreground hover:bg-muted/10"
               >
                 {hint}
               </div>

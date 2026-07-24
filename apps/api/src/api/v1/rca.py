@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from langchain.prompts import PromptTemplate
+from langchain_core.prompts import PromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from ...core.config import get_settings
@@ -27,7 +27,7 @@ router = APIRouter(prefix="/rca", tags=["rca"])
 # ── Prompts ───────────────────────────────────────────────────────────────────
 
 RCA_PROMPT = PromptTemplate(
-    input_variables=["context", "equipment_id", "symptoms", "operating_conditions"],
+    input_variables=["context", "equipment_id", "symptoms", "operating_conditions", "topology"],
     template="""You are VJbrain RCA Agent — an industrial maintenance intelligence system.
 You have access to work order history, equipment failure records, OEM manuals, and
 inspection findings from the plant knowledge base.
@@ -37,6 +37,9 @@ Perform a structured Root Cause Analysis for the following equipment fault.
 Equipment ID: {equipment_id}
 Reported Symptoms: {symptoms}
 Operating Conditions: {operating_conditions}
+
+Equipment Topology / Relationships:
+{topology}
 
 Relevant knowledge base context:
 {context}
@@ -59,12 +62,15 @@ Respond with a structured JSON object ONLY — no markdown fencing — with this
 )
 
 MAINTENANCE_PROMPT = PromptTemplate(
-    input_variables=["context", "equipment_ids", "timeframe"],
+    input_variables=["context", "equipment_ids", "timeframe", "topology"],
     template="""You are VJbrain Maintenance Intelligence Agent.
 Using the plant knowledge base, generate an optimised predictive maintenance schedule.
 
 Equipment IDs: {equipment_ids}
 Planning Timeframe: {timeframe}
+
+Equipment Topology / Relationships:
+{topology}
 
 Knowledge base context:
 {context}
@@ -130,23 +136,30 @@ class MaintenanceTask(BaseModel):
 
 def _get_llm(cfg) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
-        model="gemini-1.5-flash",
+        model="gemini-3-flash-preview",
         google_api_key=cfg.GOOGLE_API_KEY,
         temperature=0.05,
         max_tokens=4096,
-    )
+    ).with_fallbacks([
+        ChatGoogleGenerativeAI(
+            model="gemini-3.5-flash",
+            google_api_key=cfg.GOOGLE_API_KEY,
+            temperature=0.05,
+            max_tokens=4096,
+        )
+    ])
 
 
-def _retrieve_context(query: str, doc_ids: list[str], k: int = 10) -> tuple[str, list[dict]]:
-    """Retrieve relevant chunks and return (context_string, source_list)."""
+def _retrieve_context(query: str, doc_ids: list[str], k: int = 20) -> tuple[str, list[dict], list[dict]]:
+    """Retrieve relevant chunks and return (context_string, source_list, chunk_dicts)."""
     store = get_vectorstore()
     if store is None:
-        return "", []
+        return "", [], []
 
     if doc_ids:
         retriever = store.as_retriever(
             search_type="similarity",
-            search_kwargs={"k": k, "filter": {"doc_id": {"$in": doc_ids}}},
+            search_kwargs={"k": 20, "filter": {"doc_id": {"$in": doc_ids}}},
         )
     else:
         retriever = store.as_retriever(
@@ -169,12 +182,15 @@ def _retrieve_context(query: str, doc_ids: list[str], k: int = 10) -> tuple[str,
         }
         for d in docs
     ]
-    return context, sources
+    chunk_dicts = [{"content": d.page_content, "source": d.metadata.get("source", "")} for d in docs]
+    return context, sources, chunk_dicts
 
 
-def _parse_json_response(text: str) -> dict:
+def _parse_json_response(text: Any) -> dict:
     import json, re
-    text = text.strip()
+    if isinstance(text, list):
+        text = "".join(chunk.get("text", "") if isinstance(chunk, dict) else str(chunk) for chunk in text)
+    text = str(text).strip()
     # Strip any accidental markdown fences
     text = re.sub(r'^```(?:json)?\s*', '', text)
     text = re.sub(r'\s*```$', '', text)
@@ -185,15 +201,19 @@ def _parse_json_response(text: str) -> dict:
 
 @router.post("/analyze")
 async def run_rca(request: RCARequest):
+    from ...services.graph_service import extract_entities
+    
     cfg = get_settings()
     if not cfg.GOOGLE_API_KEY:
         raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
 
     query = f"equipment {request.equipment_id} failure {request.symptoms} maintenance history inspection"
-    context, sources = _retrieve_context(query, request.doc_ids)
+    context, sources, chunk_dicts = _retrieve_context(query, request.doc_ids)
 
     if not context:
         context = "No relevant documents found in knowledge base."
+
+    topology = str(extract_entities(chunk_dicts)) if chunk_dicts else "{}"
 
     llm = _get_llm(cfg)
     prompt_text = RCA_PROMPT.format(
@@ -201,6 +221,7 @@ async def run_rca(request: RCARequest):
         equipment_id=request.equipment_id,
         symptoms=request.symptoms,
         operating_conditions=request.operating_conditions,
+        topology=topology,
     )
 
     try:
@@ -214,28 +235,33 @@ async def run_rca(request: RCARequest):
         "equipment_id": request.equipment_id,
         "analysis": result,
         "sources": sources,
-        "model": "gemini-1.5-flash",
+        "model": "gemini-3-flash-preview",
     }
 
 
 @router.post("/maintenance-schedule")
 async def generate_schedule(request: MaintenanceRequest):
+    from ...services.graph_service import extract_entities
+    
     cfg = get_settings()
     if not cfg.GOOGLE_API_KEY:
         raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
 
     equipment_str = ", ".join(request.equipment_ids)
     query = f"maintenance schedule inspection {equipment_str} work order history OEM manual"
-    context, sources = _retrieve_context(query, request.doc_ids)
+    context, sources, chunk_dicts = _retrieve_context(query, request.doc_ids)
 
     if not context:
         context = "No relevant documents found in knowledge base."
+
+    topology = str(extract_entities(chunk_dicts)) if chunk_dicts else "{}"
 
     llm = _get_llm(cfg)
     prompt_text = MAINTENANCE_PROMPT.format(
         context=context,
         equipment_ids=equipment_str,
         timeframe=request.timeframe,
+        topology=topology,
     )
 
     try:
@@ -250,5 +276,5 @@ async def generate_schedule(request: MaintenanceRequest):
         "timeframe": request.timeframe,
         "schedule": result,
         "sources": sources,
-        "model": "gemini-1.5-flash",
+        "model": "gemini-3-flash-preview",
     }

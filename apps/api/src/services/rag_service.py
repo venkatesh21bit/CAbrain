@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from langchain.schema import Document
+from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from ..core.config import get_settings
@@ -92,16 +92,45 @@ def _load_text(data: bytes) -> list[str]:
 
 
 def _load_image(data: bytes, filename: str) -> list[str]:
-    try:
-        import pytesseract
-        from PIL import Image
-        img = Image.open(io.BytesIO(data))
-        text = pytesseract.image_to_string(img)
-        if text.strip():
-            return [f"[OCR from image: {filename}]\n{text}"]
-    except Exception:
-        pass
-    return [f"[Image file: {filename}] — OCR not available on this instance."]
+    from .ingest.pid_parser import PIDParser
+    parser = PIDParser()
+    if not parser.can_handle(filename):
+        return [f"[Image file: {filename}] — Format not supported by PIDParser."]
+    
+    result = parser.parse(data, filename)
+    
+    content = f"Filename: {filename}\n"
+    content += f"Type: {result.metadata.get('doc_type', 'image')}\n\n"
+    
+    if result.raw_text and result.raw_text.strip():
+        content += f"Raw Text:\n{result.raw_text}\n\n"
+        
+    if result.entities:
+        content += "Entities:\n"
+        for ent in result.entities:
+            content += f"- {ent['label']} ({ent['entity_type']}): {ent.get('properties', {})}\n"
+        content += "\n"
+        
+    if result.relationships:
+        content += "Relationships:\n"
+        for rel in result.relationships:
+            content += f"- {rel['source_id']} is {rel.get('relationship_type', 'connected_to')} {rel['target_id']}\n"
+        content += "\n"
+        
+    if not result.raw_text.strip() and not result.entities and not result.relationships:
+        # Fallback to simple pytesseract if PID parser yields nothing
+        try:
+            import pytesseract
+            from PIL import Image
+            img = Image.open(io.BytesIO(data))
+            text = pytesseract.image_to_string(img)
+            if text.strip():
+                return [f"[OCR from image: {filename}]\n{text}"]
+        except Exception:
+            pass
+        return [f"[Image file: {filename}] — No extractable data found."]
+        
+    return [content]
 
 
 # ── Main ingest ───────────────────────────────────────────────────────────────
@@ -148,7 +177,56 @@ def ingest_document(filename: str, data: bytes, doc_type: str = "auto") -> dict:
         elif doc_type == "docx":    pages = _load_docx(data)
         elif doc_type == "xlsx":    pages = _load_xlsx(data)
         elif doc_type == "csv":     pages = _load_csv(data)
-        elif doc_type == "image":   pages = _load_image(data, filename)
+        elif doc_type == "image":   
+            from .ingest.pid_parser import PIDParser
+            parser = PIDParser()
+            result = parser.parse(data, filename)
+            
+            content = f"Filename: {filename}\nType: image\n\n"
+            if result.raw_text: content += f"Raw Text:\n{result.raw_text}\n\n"
+            if result.entities:
+                content += "Entities:\n"
+                for ent in result.entities:
+                    content += f"- {ent['label']} ({ent['entity_type']}): {ent.get('properties', {})}\n"
+                content += "\n"
+            if result.relationships:
+                content += "Relationships:\n"
+                for rel in result.relationships:
+                    content += f"- {rel['source_id']} is {rel.get('relationship_type', 'connected_to')} {rel['target_id']}\n"
+                content += "\n"
+            if not result.raw_text and not result.entities and not result.relationships:
+                content = f"[Image file: {filename}] — No extractable data found."
+            
+            # Inject into Knowledge Graph
+            from .graph_service import GraphService
+            gs = GraphService()
+            gs.add_entity(
+                entity_id=f"doc_{filename}",
+                entity_type="document",
+                label=filename,
+                source_document=filename,
+                properties={"doc_type": "image", "file_path": str(file_path)}
+            )
+            for ent in result.entities:
+                gs.add_entity(
+                    entity_id=ent["id"],
+                    entity_type=ent.get("entity_type", "unknown"),
+                    label=ent.get("label", ent["id"]),
+                    source_document=filename,
+                    properties=ent.get("properties", {}),
+                )
+            for rel in result.relationships:
+                gs.add_relationship(
+                    source_id=rel["source_id"],
+                    target_id=rel["target_id"],
+                    rel_type=rel.get("relationship_type", "connected_to"),
+                    properties=rel.get("properties", {}),
+                )
+            
+            pages = [content]
+            if "detections" in result.metadata:
+                import json
+                entry["detections"] = json.dumps(result.metadata["detections"])
         else:                       pages = _load_text(data)
 
         entry["page_count"] = len(pages)
@@ -180,6 +258,49 @@ def ingest_document(filename: str, data: bytes, doc_type: str = "auto") -> dict:
             raise ValueError("Text splitting produced no chunks.")
 
         upsert_documents(docs)
+        
+        # Inject NER entities into Knowledge Graph for all documents
+        try:
+            from .graph_service import GraphService
+            from .entity_extractor import EntityExtractor
+            from .relationship_extractor import RelationshipExtractor
+            
+            gs = GraphService()
+            ee = EntityExtractor()
+            re = RelationshipExtractor()
+            
+            # Combine up to first 20 pages for extraction to prevent timeout on massive docs
+            full_text = "\n".join(pages[:20])
+            
+            if doc_type != "image":
+                gs.add_entity(
+                    entity_id=f"doc_{filename}",
+                    entity_type="document",
+                    label=filename,
+                    source_document=filename,
+                    properties={"doc_type": doc_type, "file_path": str(file_path)}
+                )
+                ner_entities = ee.extract_all(full_text, filename)
+                ner_relationships = re.extract_relationships(ner_entities, full_text, filename)
+                
+                for ent in ner_entities:
+                    gs.add_entity(
+                        entity_id=ent["id"],
+                        entity_type=ent.get("entity_type", "unknown"),
+                        label=ent.get("label", ent["id"]),
+                        source_document=filename,
+                        properties=ent.get("properties", {}),
+                    )
+                for rel in ner_relationships:
+                    gs.add_relationship(
+                        source_id=rel["source_id"],
+                        target_id=rel["target_id"],
+                        rel_type=rel.get("relationship_type", "connected_to"),
+                        properties=rel.get("properties", {}),
+                    )
+        except Exception as e:
+            logger.warning(f"Failed to run NER extraction for {filename}: {e}")
+
         entry["chunks"] = len(docs)
         entry["status"] = "ready"
 

@@ -60,7 +60,9 @@ class SpreadsheetParser(BaseParser):
                         all_text.append(row_str)
 
             wb.close()
-            result.raw_text = "\n".join(all_text)
+            total_rows = len(all_text) - len(wb.sheetnames) # subtract header rows
+            summary_header = f"Spreadsheet Summary:\n- Total items/rows: {total_rows}\n- Total sheets: {len(wb.sheetnames)}\n\n"
+            result.raw_text = summary_header + "\n".join(all_text)
             result.metadata["sheet_count"] = len(wb.sheetnames)
 
         except ImportError:
@@ -93,7 +95,9 @@ class SpreadsheetParser(BaseParser):
                 if row_str.strip():
                     all_text.append(row_str)
 
-            result.raw_text = "\n".join(all_text)
+            total_rows = len(all_text) - 1 if len(all_text) > 0 else 0
+            summary_header = f"Spreadsheet Summary:\n- Total items/rows: {total_rows}\n\n"
+            result.raw_text = summary_header + "\n".join(all_text)
 
         except Exception as e:
             print(f"[SpreadsheetParser] CSV error: {e}")

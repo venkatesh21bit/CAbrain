@@ -9,11 +9,12 @@ interface GraphSidebarProps {
   selectedId: string | null
   onSelect: (id: string) => void
   isLoading: boolean
+  onUpdateDetection?: (id: string, newTag: string) => void
 }
 
 type FilterTab = 'all' | ComponentGroup
 
-export function GraphSidebar({ detections, selectedId, onSelect, isLoading }: GraphSidebarProps) {
+export function GraphSidebar({ detections, selectedId, onSelect, isLoading, onUpdateDetection }: GraphSidebarProps) {
   const [tab, setTab] = useState<FilterTab>('all')
   const [query, setQuery] = useState('')
 
@@ -46,7 +47,7 @@ export function GraphSidebar({ detections, selectedId, onSelect, isLoading }: Gr
   }, [filtered])
 
   return (
-    <aside className="flex w-[340px] flex-shrink-0 flex-col border-l border-border bg-panel">
+    <aside className="flex w-[340px] flex-shrink-0 flex-col bg-panel">
       {/* Tabs row */}
       <div className="flex items-center gap-4 border-b border-border px-4">
         {['Graph', 'DEXPI', 'Verify', 'Pipes'].map((t, i) => (
@@ -133,38 +134,16 @@ export function GraphSidebar({ detections, selectedId, onSelect, isLoading }: Gr
               </div>
               {grouped[g].map((d) => {
                 const isSelected = d.id === selectedId
+                const needsReview = d.confidence < 0.6 && !d.verified
                 return (
-                  <button
-                    key={d.id}
-                    onClick={() => onSelect(d.id)}
-                    className={`group flex w-full items-center justify-between rounded-md px-2 py-2 text-left transition-colors ${
-                      isSelected ? 'bg-primary/10 ring-1 ring-primary/30' : 'hover:bg-background'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-mono text-sm font-medium text-foreground">
-                        {d.tag}
-                      </div>
-                      <div className="truncate text-xs text-muted">{d.category}</div>
-                    </div>
-                    <div className="flex flex-shrink-0 items-center gap-2 pl-2">
-                      <span className={`text-xs font-medium ${confidenceColor(d.confidence)}`}>
-                        {Math.round(d.confidence * 100)}%
-                      </span>
-                      <span className={`h-1.5 w-1.5 rounded-full ${confidenceDot(d.confidence)}`} />
-                      <svg
-                        className={`text-muted transition-opacity ${isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <polyline points="9 18 15 12 9 6" />
-                      </svg>
-                    </div>
-                  </button>
+                  <DetectionListItem 
+                    key={d.id} 
+                    detection={d} 
+                    isSelected={isSelected} 
+                    needsReview={needsReview} 
+                    onSelect={() => onSelect(d.id)} 
+                    onUpdate={(newTag) => onUpdateDetection?.(d.id, newTag)}
+                  />
                 )
               })}
             </div>
@@ -172,6 +151,82 @@ export function GraphSidebar({ detections, selectedId, onSelect, isLoading }: Gr
         )}
       </div>
     </aside>
+  )
+}
+
+function DetectionListItem({ 
+  detection: d, 
+  isSelected, 
+  needsReview, 
+  onSelect, 
+  onUpdate 
+}: { 
+  detection: Detection, 
+  isSelected: boolean, 
+  needsReview: boolean, 
+  onSelect: () => void,
+  onUpdate: (tag: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [val, setVal] = useState(d.tag)
+
+  const handleSave = (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (val.trim() !== '') {
+      onUpdate(val.trim())
+    }
+    setEditing(false)
+  }
+
+  return (
+    <div className={`group flex flex-col w-full rounded-md px-2 py-2 text-left transition-colors ${
+      isSelected ? 'bg-primary/10 ring-1 ring-primary/30' : 'hover:bg-background'
+    } ${needsReview ? 'border-l-2 border-valve/80 bg-valve/5' : ''}`}>
+      <button
+        onClick={onSelect}
+        className="flex items-center justify-between w-full"
+      >
+        <div className="min-w-0 flex-1 text-left">
+          <div className="truncate font-mono text-sm font-medium text-foreground">
+            {d.tag}
+          </div>
+          <div className="truncate text-xs text-muted">{d.category}</div>
+        </div>
+        <div className="flex flex-shrink-0 items-center gap-2 pl-2">
+          <span className={`text-xs font-medium ${confidenceColor(d.confidence)}`}>
+            {Math.round(d.confidence * 100)}%
+          </span>
+          <span className={`h-1.5 w-1.5 rounded-full ${confidenceDot(d.confidence)}`} />
+        </div>
+      </button>
+
+      {/* Review prompt */}
+      {needsReview && !editing && (
+        <div className="mt-2 flex items-center justify-between rounded bg-valve/10 px-2 py-1.5">
+          <span className="text-[10px] font-semibold text-valve">REVIEW REQUIRED</span>
+          <button 
+            onClick={(e) => { e.stopPropagation(); setEditing(true) }}
+            className="text-[10px] font-bold text-valve hover:underline"
+          >
+            EDIT TAG
+          </button>
+        </div>
+      )}
+
+      {/* Edit input */}
+      {editing && (
+        <form onSubmit={handleSave} className="mt-2 flex items-center gap-2">
+          <input 
+            type="text" 
+            value={val} 
+            onChange={e => setVal(e.target.value)} 
+            className="w-full flex-1 rounded border border-border bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+            autoFocus
+          />
+          <button type="submit" className="rounded bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground">Save</button>
+        </form>
+      )}
+    </div>
   )
 }
 

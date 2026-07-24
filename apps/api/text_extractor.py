@@ -3,6 +3,9 @@ import cv2
 import numpy as np
 from PIL import Image
 from ultralytics import YOLO
+import os
+os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
+os.environ["FLAGS_enable_pir_api"] = "0"
 from paddleocr import PaddleOCR
 
 class TextExtractor:
@@ -15,7 +18,7 @@ class TextExtractor:
         # det=False is used during inference, but we initialize the whole pipeline
         # use_angle_cls=True helps with angled/rotated text
         print("Loading PaddleOCR...")
-        self.ocr = PaddleOCR(use_angle_cls=True, lang='en')
+        self.ocr = PaddleOCR(lang='en', show_log=False)
 
     def extract_text(self, image: Image.Image, conf_threshold: float = 0.25):
         """
@@ -28,13 +31,15 @@ class TextExtractor:
         open_cv_image = open_cv_image[:, :, ::-1].copy() 
         
         # 1. Localize text using YOLOv8
-        results = self.yolo_model(image, conf=conf_threshold, verbose=False, imgsz=2048)
+        results = list(self.yolo_model(image, conf=conf_threshold, verbose=False, imgsz=2048))
         
         extracted_data = []
-        if not results or len(results) == 0:
+        if not results:
             return extracted_data
             
-        boxes = results[0].boxes
+        boxes = getattr(results[0], 'boxes', None)
+        if boxes is None:
+            return extracted_data
         
         # 2. Extract text from each localized bounding box using PaddleOCR
         print(f"YOLOv8 detected {len(boxes)} text regions.")
@@ -64,31 +69,25 @@ class TextExtractor:
                 # Usually ROTATE_90_CLOCKWISE is standard for left-facing vertical text.
                 crop_img = cv2.rotate(crop_img, cv2.ROTATE_90_CLOCKWISE)
                 
-            # Run PaddleOCR recognition only (det=False)
+            # Run PaddleOCR with detection (default det=True) since det=False crashes in 2.7.0+
             try:
-                ocr_result = self.ocr.ocr(crop_img, det=False, cls=True)
-                print(f"PaddleOCR raw result (det=False): {ocr_result}")
+                ocr_result = self.ocr.ocr(crop_img)
+                # (Removed verbose raw result print)
                 
-                # ocr_result structure with det=False: [[('text', confidence)]]
+                # ocr_result structure with det=True: [[ [ [x1,y1],... ], ('text', confidence) ], ...]
                 if ocr_result and isinstance(ocr_result, list) and len(ocr_result) > 0 and ocr_result[0]:
-                    res = ocr_result[0]
-                    # Check if res is a list containing a tuple/list, e.g. [('text', 0.99)]
-                    if isinstance(res, list) and len(res) >= 1 and isinstance(res[0], (tuple, list)) and len(res[0]) >= 2:
-                        text, ocr_conf = res[0][0], res[0][1]
-                    # Check if res is already a tuple/list, e.g. ('text', 0.99)
-                    elif isinstance(res, (tuple, list)) and len(res) >= 2:
-                        text, ocr_conf = res[0], res[1]
-                    else:
-                        continue
-                        
-                    # Only keep valid text
-                    text = text.strip()
-                    if len(text) > 1: # Ignore single stray characters
-                            extracted_data.append({
-                                'text': text,
-                                'bbox': [float(x1), float(y1), float(x2), float(y2)],
-                                'confidence': float(ocr_conf) * yolo_conf
-                            })
+                    for line in ocr_result[0]:
+                        if len(line) == 2 and isinstance(line[1], (tuple, list)):
+                            text, ocr_conf = line[1]
+                            
+                            # Only keep valid text
+                            text = text.strip()
+                            if len(text) > 1: # Ignore single stray characters
+                                extracted_data.append({
+                                    'text': text,
+                                    'bbox': [float(x1), float(y1), float(x2), float(y2)],
+                                    'confidence': float(ocr_conf) * yolo_conf
+                                })
             except Exception as e:
                 print(f"OCR failed on a crop: {e}")
                 

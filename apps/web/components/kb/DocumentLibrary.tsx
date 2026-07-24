@@ -3,11 +3,14 @@
 import { useState } from 'react'
 import type { KBDocument } from '../../lib/types'
 import { DocumentViewer } from './DocumentViewer'
+import { PIDInteractiveViewer } from './PIDInteractiveViewer'
 
 interface DocumentLibraryProps {
   documents: KBDocument[]
   onDelete: (id: string) => void
   deleting: string | null
+  viewerDoc: KBDocument | null
+  setViewerDoc: (doc: KBDocument | null) => void
 }
 
 function formatBytes(bytes: number): string {
@@ -44,9 +47,7 @@ function StatusBadge({ status }: { status: KBDocument['status'] }) {
   )
 }
 
-export function DocumentLibrary({ documents, onDelete, deleting }: DocumentLibraryProps) {
-  const [viewerDoc, setViewerDoc] = useState<KBDocument | null>(null)
-
+export function DocumentLibrary({ documents, onDelete, deleting, viewerDoc, setViewerDoc }: DocumentLibraryProps) {
   if (documents.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -124,7 +125,11 @@ export function DocumentLibrary({ documents, onDelete, deleting }: DocumentLibra
       </div>
 
       {viewerDoc && (
-        <DocumentViewer doc={viewerDoc} onClose={() => setViewerDoc(null)} />
+        viewerDoc.type === 'image' || viewerDoc.type === 'pid' ? (
+          <PIDInteractiveViewer doc={viewerDoc} onClose={() => setViewerDoc(null)} />
+        ) : (
+          <DocumentViewer doc={viewerDoc} onClose={() => setViewerDoc(null)} />
+        )
       )}
     </>
   )

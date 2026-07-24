@@ -21,7 +21,34 @@ export default function KnowledgePage() {
   const [backendStatus, setBackendStatus] = useState<BackendState>('checking')
   const [uploadErrors, setUploadErrors] = useState<string[]>([])
   const [rightTab, setRightTab] = useState<RightTab>('chat')
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [viewerDoc, setViewerDoc] = useState<KBDocument | null>(null)
   const pollRef = useRef<NodeJS.Timeout | null>(null)
+
+  // ── Polling & Status ────────────────────────────────────────────────────────
+  const loadDocuments = useCallback(async () => {
+    try {
+      const res = await fetch('/api/kb/documents')
+      const data = await res.json()
+      
+      setDocuments(prev => {
+        const next = data.documents
+        // Check if any image document just became ready
+        next.forEach((d: KBDocument) => {
+          if ((d.type === 'image' || d.type === 'pid') && d.status === 'ready') {
+            const old = prev.find(p => p.id === d.id)
+            if (old && old.status !== 'ready') {
+              setViewerDoc(d) // Auto-open!
+            }
+          }
+        })
+        return next
+      })
+      setBackendStatus('ok')
+    } catch (err) {
+      setBackendStatus('unreachable')
+    }
+  }, [])
 
   // ── Backend health check ────────────────────────────────────────────────────
   const checkBackend = useCallback(async () => {
@@ -35,20 +62,24 @@ export default function KnowledgePage() {
   }, [])
 
   // ── Load document list ──────────────────────────────────────────────────────
-  const loadDocuments = useCallback(async () => {
+  // (Merged into the top loadDocuments polling)
+
+  // ── Load suggestions ────────────────────────────────────────────────────────
+  const loadSuggestions = useCallback(async () => {
     try {
-      const res = await fetch('/api/kb/documents', { cache: 'no-store' })
+      const res = await fetch('/api/kb/suggestions', { cache: 'no-store' })
       if (!res.ok) return
       const data = await res.json()
-      setDocuments(data.documents ?? [])
+      setSuggestions(data.suggestions ?? [])
     } catch {
-      // backend may not be up yet — silent fail
+      // silent fail
     }
   }, [])
 
   useEffect(() => {
     checkBackend()
     loadDocuments()
+    loadSuggestions()
     // Poll for document status updates while any are processing
     pollRef.current = setInterval(() => {
       loadDocuments()
@@ -56,7 +87,7 @@ export default function KnowledgePage() {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current)
     }
-  }, [checkBackend, loadDocuments])
+  }, [checkBackend, loadDocuments, loadSuggestions])
 
   // Stop polling when no documents are in processing state
   useEffect(() => {
@@ -64,8 +95,10 @@ export default function KnowledgePage() {
     if (!hasProcessing && pollRef.current) {
       clearInterval(pollRef.current)
       pollRef.current = null
+      // Re-load suggestions when processing finishes
+      loadSuggestions()
     }
-  }, [documents])
+  }, [documents, loadSuggestions])
 
   // ── Upload handler ──────────────────────────────────────────────────────────
   const handleFiles = useCallback(
@@ -239,6 +272,8 @@ export default function KnowledgePage() {
               documents={documents}
               onDelete={handleDelete}
               deleting={deletingId}
+              viewerDoc={viewerDoc}
+              setViewerDoc={setViewerDoc}
             />
           </div>
         </aside>
@@ -295,6 +330,8 @@ export default function KnowledgePage() {
                 loading={queryLoading}
                 hasDocuments={readyDocs.length > 0}
                 documents={documents}
+                suggestions={suggestions}
+                onSuggestionClick={handleQuery}
               />
               <ChatInput
                 onSubmit={handleQuery}

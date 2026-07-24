@@ -38,8 +38,8 @@ class PIDParser(BaseParser):
             import torch
             from torchvision.transforms import functional as F
 
-            # These are loaded as globals in server.py
-            import server as srv
+            # These are loaded as globals in server_inference.py
+            import server_inference as srv
 
             image = Image.open(io.BytesIO(file_bytes)).convert("RGB")
             width, height = image.size
@@ -73,7 +73,22 @@ class PIDParser(BaseParser):
 
             # Run text extraction
             extracted_texts = []
-            if srv.text_extractor:
+            if not getattr(srv, "text_extractor", None):
+                try:
+                    print("Lazy loading TextExtractor...")
+                    from text_extractor import TextExtractor
+                    import os
+                    weight_dir = os.path.join(
+                        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))))),
+                        "PID_Weights-20260721T100513Z-1-001",
+                        "PID_Weights"
+                    )
+                    text_model_path = os.path.join(weight_dir, "yolov8_text_best.pt")
+                    srv.text_extractor = TextExtractor(yolo_weights_path=text_model_path)
+                except Exception as e:
+                    print(f"Failed to lazy load TextExtractor: {e}")
+                    
+            if getattr(srv, "text_extractor", None):
                 extracted_texts = srv.text_extractor.extract_text(image)
 
             # Associate tags
@@ -139,6 +154,33 @@ class PIDParser(BaseParser):
 
             # Collect raw text
             result.raw_text = " ".join([t["text"] for t in extracted_texts])
+
+            # Store the raw detections with normalized bboxes for the UI
+            result.metadata["detections"] = []
+            for det in detections:
+                box = det["raw_bbox"]
+                # Convert absolute coords to relative coords (0..1)
+                rel_box = [
+                    float(box[0]) / width,
+                    float(box[1]) / height,
+                    float(box[2]) / width,
+                    float(box[3]) / height
+                ]
+                result.metadata["detections"].append({
+                    "id": det["id"],
+                    "bbox": rel_box,
+                    "tag": det["tag"],
+                    "category": det["category"],
+                    "group": det["group"],
+                    "confidence": det["confidence"],
+                    "properties": {
+                        "component_type": det["category"],
+                        "group": det["group"],
+                        "confidence": det["confidence"],
+                    },
+                    "verified": det["confidence"] >= 0.9,
+                })
+
 
         except Exception as e:
             print(f"[PIDParser] Error: {e}")

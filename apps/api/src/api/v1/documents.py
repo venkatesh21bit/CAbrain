@@ -68,6 +68,22 @@ async def serve_document(doc_id: str):
     )
 
 
+@router.get("/{doc_id}/detections")
+async def get_document_detections(doc_id: str):
+    """Return JSON parsed detections for an image if available."""
+    entry = get_doc(doc_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    detections = entry.get("detections")
+    if not detections:
+        return {"detections": []}
+    import json
+    try:
+        return {"detections": json.loads(detections)}
+    except Exception:
+        return {"detections": []}
+
+
 @router.delete("/{doc_id}")
 async def delete_document(doc_id: str):
     entry = get_doc(doc_id)

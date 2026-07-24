@@ -8,19 +8,18 @@ from pathlib import Path
 from typing import Optional
 
 from langchain_community.vectorstores import FAISS
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 
 from .config import get_settings
 
 _lock = threading.Lock()
 _store: Optional[FAISS] = None
 
-
-def _embeddings() -> GoogleGenerativeAIEmbeddings:
-    cfg = get_settings()
-    return GoogleGenerativeAIEmbeddings(
-        model="models/text-embedding-004",
-        google_api_key=cfg.GOOGLE_API_KEY,
+def _embeddings() -> HuggingFaceEmbeddings:
+    # We switch to a local embedding model because the provided Google API key
+    # is throwing a 404 Not Found error for all embedding models.
+    return HuggingFaceEmbeddings(
+        model_name="all-MiniLM-L6-v2"
     )
 
 

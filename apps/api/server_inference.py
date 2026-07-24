@@ -104,7 +104,7 @@ def get_tuned_model(num_classes):
     )
     model.rpn.anchor_generator = rpn_anchor_generator
 
-    in_features = model.roi_heads.box_predictor.cls_score.in_features
+    in_features = model.roi_heads.box_predictor.cls_score.in_features  # type: ignore
     model.roi_heads.box_predictor = FastRCNNPredictor(in_features, num_classes)
     return model
 
@@ -182,8 +182,9 @@ async def detect_components(file: UploadFile = File(...)):
     width, height = image.size
 
     # Save file locally for reference if needed
-    file_path = os.path.join(UPLOAD_DIR, file.filename or "upload.png")
-    image.save(file_path)
+    # (Disabled to prevent watcher.py from triggering dual model execution and causing timeouts)
+    # file_path = os.path.join(UPLOAD_DIR, file.filename or "upload.png")
+    # image.save(file_path)
 
     # Convert to tensor
     img_tensor = F.to_tensor(image).unsqueeze(0).to(device)
@@ -336,4 +337,4 @@ async def detect_components(file: UploadFile = File(...)):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8001)
