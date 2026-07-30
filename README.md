@@ -1,5 +1,28 @@
 # VJ Brain
 
+> **One-Line Problem Summary**: An intelligent retrieval-augmented generation (RAG) system with advanced document processing pipelines for extracting and querying insights from complex, multi-modal documents.
+
+## Architecture Diagram
+
+```mermaid
+graph TD
+    Client[Next.js Frontend] -->|REST API| API[FastAPI Backend]
+    API --> DocProcessor[Document Processing Pipeline]
+    DocProcessor -->|YOLOv8 / PaddleOCR| Models[Vision & OCR Models]
+    API --> RAG[LangChain RAG Pipeline]
+    RAG --> VectorStore[(FAISS Vector DB)]
+    RAG --> LLM[Large Language Model]
+```
+
+## Solution Approach and Line of Thinking
+
+Our primary goal is to accurately parse complex documents, store them intelligently, and retrieve relevant information with high precision. The solution is structured around the following core concepts:
+
+1. **Multi-Modal Document Ingestion**: Standard text extractors often fail on complex layouts. We utilize computer vision models (YOLOv8) and robust OCR (PaddleOCR) to accurately identify and extract content from diverse document layouts, including tables and images.
+2. **Vectorization & Storage**: Extracted information is embedded and stored in a FAISS vector database, enabling fast semantic similarity searches over the document corpus.
+3. **Retrieval-Augmented Generation (RAG)**: When a user submits a query, we use LangChain to orchestrate retrieving the most relevant context from our vector database and providing it to a Large Language Model (LLM) to generate an accurate, context-aware response.
+4. **Decoupled Architecture**: A clean separation between the React/Next.js frontend and the Python/FastAPI backend ensures scalability and allows the intensive machine learning inference tasks to be managed independently of the user interface.
+
 This project consists of a Python FastAPI backend and a Next.js frontend. It features RAG (Retrieval-Augmented Generation) capabilities and document processing pipelines.
 
 ## Prerequisites
